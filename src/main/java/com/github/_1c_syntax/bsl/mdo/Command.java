@@ -21,9 +21,15 @@
  */
 package com.github._1c_syntax.bsl.mdo;
 
+import com.github._1c_syntax.bsl.types.MultiLanguageString;
+
 /**
  * Интерфейс объектов команд объектов и общих команд
  */
 public interface Command extends ModuleOwner, AccessRightsOwner {
 
+  /**
+   * Всплывающая подсказка
+   */
+  MultiLanguageString getToolTip();
 }

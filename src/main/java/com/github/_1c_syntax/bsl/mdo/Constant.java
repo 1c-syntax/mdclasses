@@ -62,6 +62,11 @@ public class Constant implements MDObject, ModuleOwner, AccessRightsOwner, Value
   String comment = "";
   @Default
   MultiLanguageString synonym = MultiLanguageString.EMPTY;
+  /**
+   * Всплывающая подсказка
+   */
+  @Default
+  MultiLanguageString toolTip = MultiLanguageString.EMPTY;
   @Default
   SupportVariant supportVariant = SupportVariant.NONE;
 

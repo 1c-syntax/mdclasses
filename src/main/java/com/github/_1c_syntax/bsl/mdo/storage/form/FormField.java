@@ -65,6 +65,9 @@ public class FormField implements FormElement, FormElementOwner, FormDataPathOwn
   MultiLanguageString title = MultiLanguageString.EMPTY;
 
   @Default
+  MultiLanguageString toolTip = MultiLanguageString.EMPTY;
+
+  @Default
   String dataPath = "";
 
   @Default

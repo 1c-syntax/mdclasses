@@ -21,6 +21,8 @@
  */
 package com.github._1c_syntax.bsl.mdo;
 
+import com.github._1c_syntax.bsl.types.MultiLanguageString;
+
 import java.util.Collections;
 import java.util.List;
 
@@ -32,6 +34,11 @@ public interface TabularSection extends MDChild, AttributeOwner, IndexOwner {
    * Список реквизитов табличной части
    */
   List<Attribute> getAttributes();
+
+  /**
+   * Всплывающая подсказка
+   */
+  MultiLanguageString getToolTip();
 
   @Override
   default List<MD> getChildren() {

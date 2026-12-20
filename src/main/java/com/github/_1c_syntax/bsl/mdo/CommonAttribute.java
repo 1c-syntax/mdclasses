@@ -67,6 +67,11 @@ public class CommonAttribute implements MDObject, AccessRightsOwner, ValueTypeOw
   String comment = "";
   @Default
   MultiLanguageString synonym = MultiLanguageString.EMPTY;
+  /**
+   * Всплывающая подсказка
+   */
+  @Default
+  MultiLanguageString toolTip = MultiLanguageString.EMPTY;
   @Default
   SupportVariant supportVariant = SupportVariant.NONE;
 
