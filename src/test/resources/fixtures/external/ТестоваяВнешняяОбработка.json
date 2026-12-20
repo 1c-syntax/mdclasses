@@ -1,314 +1,228 @@
-{
- "com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor": {
-  "mdoType": "EXTERNAL_DATA_PROCESSOR",
-  "defaultFormMap": [
-   "AUX_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/auxiliaryForm"
-   },
-   "DEFAULT_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/defaultForm"
-   }
-  ],
-  "templates": [
-   {
-    "templateType": "SPREADSHEET_DOCUMENT",
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/owner"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "Макет"
-      }
-     ]
-    },
-    "name": "Макет",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "edd30b01-8ffc-4eb1-acb4-887081e25587",
-    "mdoReference": {
-     "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.Макет.Макет",
-     "type": "TEMPLATE",
-     "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.Template.Макет"
-    },
-    "supportVariant": "NONE"
-   }
-  ],
-  "description": "Тестовая внешняя обработка",
-  "defaultForm": {
-   "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.Форма.Форма",
-   "type": "FORM",
-   "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.Form.Форма"
-  },
+{"com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor": {
+ "mdoType": "EXTERNAL_DATA_PROCESSOR",
+ "defaultFormMap": [
+  "AUX_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/auxiliaryForm"},
+  "DEFAULT_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/defaultForm"}
+ ],
+ "templates": [{
+  "templateType": "SPREADSHEET_DOCUMENT",
+  "owner": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/owner"},
+  "synonym": {"content": [{
+   "langKey": "ru",
+   "value": "Макет"
+  }]},
+  "name": "Макет",
+  "objectBelonging": "OWN",
+  "comment": "",
+  "uuid": "edd30b01-8ffc-4eb1-acb4-887081e25587",
   "mdoReference": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/owner"
+   "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.Макет.Макет",
+   "type": "TEMPLATE",
+   "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.Template.Макет"
   },
-  "uuid": "4c1090aa-a76e-4693-87c0-6f4b7494467d",
-  "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка",
-  "modules": [
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/owner"
-    },
-    "isProtected": false,
-    "moduleType": "ObjectModule",
-    "supportVariant": "NONE"
-   }
-  ],
-  "supportVariant": "NONE",
-  "synonym": {
-   "content": [
-    {
-     "langKey": "ru",
-     "value": "Тестовая внешняя обработка"
-    }
-   ]
-  },
-  "auxiliaryForm": {
-   "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.Форма.ОбычнаяФорма",
-   "type": "FORM",
-   "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.Form.ОбычнаяФорма"
-  },
-  "name": "ТестоваяВнешняяОбработка",
-  "tabularSections": [
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/owner"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "Табличная часть обработки"
-      }
-     ]
-    },
-    "name": "ТабличнаяЧастьОбработки",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "attributes": [
-     {
-      "owner": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/tabularSections\/com.github._1c_syntax.bsl.mdo.children.ObjectTabularSection\/mdoReference"
-      },
-      "fullTextSearch": "DONT_USE",
-      "indexing": "DONT_INDEX",
-      "kind": "CUSTOM",
-      "multiLine": false,
-      "format": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/format"
-      },
-      "editFormat": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/format"
-      },
-      "type": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/type"
-      },
-      "uuid": "28233ec8-4d29-4d09-869d-1bc06c589b07",
-      "mdoReference": {
-       "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.ТабличнаяЧасть.ТабличнаяЧастьОбработки.Реквизит.РеквизитТЧ",
-       "type": "ATTRIBUTE",
-       "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.TabularSection.ТабличнаяЧастьОбработки.Attribute.РеквизитТЧ"
-      },
-      "supportVariant": "NONE",
-      "fillFromFillingValue": false,
-      "synonym": {
-       "content": [
-        {
-         "langKey": "ru",
-         "value": "Реквизит ТЧ"
-        }
-       ]
-      },
-      "passwordMode": false,
-      "name": "РеквизитТЧ",
-      "objectBelonging": "OWN",
-      "comment": "",
-      "markNegatives": false,
-      "extendedEdit": false,
-      "mask": ""
-     },
-     {
-      "owner": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/tabularSections\/com.github._1c_syntax.bsl.mdo.children.ObjectTabularSection\/mdoReference"
-      },
-      "fullTextSearch": "DONT_USE",
-      "kind": "STANDARD",
-      "multiLine": false,
-      "format": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/format"
-      },
-      "fullName": {
-       "nameRu": "НомерСтроки",
-       "nameEn": "LineNumber"
-      },
-      "editFormat": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/format"
-      },
-      "type": {
-       "types": [
-        "NUMBER"
-       ],
-       "composite": false,
-       "qualifiers": [
-        {
-         "precision": 5,
-         "nonNegative": false,
-         "scale": 0
-        }
-       ]
-      },
-      "uuid": "ad429002-8810-4537-9a1d-2e843fea4982",
-      "mdoReference": {
-       "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.ТабличнаяЧасть.ТабличнаяЧастьОбработки.СтандартныйРеквизит.НомерСтроки",
-       "type": "STANDARD_ATTRIBUTE",
-       "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.TabularSection.ТабличнаяЧастьОбработки.StandardAttribute.LineNumber"
-      },
-      "supportVariant": "NONE",
-      "fillFromFillingValue": false,
-      "synonym": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/format"
-      },
-      "passwordMode": false,
-      "comment": "",
-      "markNegatives": false,
-      "extendedEdit": false,
-      "mask": ""
-     }
-    ],
-    "uuid": "ad429002-8810-4537-9a1d-2e843fea4982",
-    "mdoReference": {
-     "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.ТабличнаяЧасть.ТабличнаяЧастьОбработки",
-     "type": "TABULAR_SECTION",
-     "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.TabularSection.ТабличнаяЧастьОбработки"
-    },
-    "supportVariant": "NONE"
-   }
-  ],
+  "supportVariant": "NONE"
+ }],
+ "description": "Тестовая внешняя обработка",
+ "defaultForm": {
+  "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.Форма.Форма",
+  "type": "FORM",
+  "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.Form.Форма"
+ },
+ "mdoReference": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/owner"},
+ "uuid": "4c1090aa-a76e-4693-87c0-6f4b7494467d",
+ "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка",
+ "modules": [{
+  "owner": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/owner"},
+  "isProtected": false,
+  "moduleType": "ObjectModule",
+  "supportVariant": "NONE"
+ }],
+ "supportVariant": "NONE",
+ "synonym": {"content": [{
+  "langKey": "ru",
+  "value": "Тестовая внешняя обработка"
+ }]},
+ "auxiliaryForm": {
+  "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.Форма.ОбычнаяФорма",
+  "type": "FORM",
+  "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.Form.ОбычнаяФорма"
+ },
+ "name": "ТестоваяВнешняяОбработка",
+ "tabularSections": [{
+  "owner": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/owner"},
+  "synonym": {"content": [{
+   "langKey": "ru",
+   "value": "Табличная часть обработки"
+  }]},
+  "name": "ТабличнаяЧастьОбработки",
+  "toolTip": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+  "objectBelonging": "OWN",
+  "comment": "",
   "attributes": [
    {
-    "owner": {
-     "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка",
-     "type": "EXTERNAL_DATA_PROCESSOR",
-     "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка"
-    },
+    "owner": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/tabularSections/com.github._1c_syntax.bsl.mdo.children.ObjectTabularSection/mdoReference"},
     "fullTextSearch": "DONT_USE",
     "indexing": "DONT_INDEX",
     "kind": "CUSTOM",
     "multiLine": false,
-    "format": {
-     "content": []
-    },
-    "editFormat": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/format"
-    },
-    "type": {
-     "types": [
-      "STRING"
-     ],
-     "composite": false,
-     "qualifiers": [
-      {
-       "length": 10,
-       "allowedLength": 0
-      }
-     ]
-    },
-    "uuid": "bdbc7de7-e212-4c0e-a7c7-db82c215f725",
+    "toolTip": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+    "format": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+    "editFormat": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+    "type": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/type"},
+    "uuid": "28233ec8-4d29-4d09-869d-1bc06c589b07",
     "mdoReference": {
-     "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.Реквизит.РеквизитОбработки",
+     "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.ТабличнаяЧасть.ТабличнаяЧастьОбработки.Реквизит.РеквизитТЧ",
      "type": "ATTRIBUTE",
-     "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.Attribute.РеквизитОбработки"
+     "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.TabularSection.ТабличнаяЧастьОбработки.Attribute.РеквизитТЧ"
     },
     "supportVariant": "NONE",
     "fillFromFillingValue": false,
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "Реквизит обработки"
-      }
-     ]
-    },
+    "synonym": {"content": [{
+     "langKey": "ru",
+     "value": "Реквизит ТЧ"
+    }]},
     "passwordMode": false,
-    "name": "РеквизитОбработки",
+    "name": "РеквизитТЧ",
     "objectBelonging": "OWN",
+    "comment": "",
+    "markNegatives": false,
+    "extendedEdit": false,
+    "mask": ""
+   },
+   {
+    "owner": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/tabularSections/com.github._1c_syntax.bsl.mdo.children.ObjectTabularSection/mdoReference"},
+    "fullTextSearch": "DONT_USE",
+    "kind": "STANDARD",
+    "multiLine": false,
+    "toolTip": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+    "format": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+    "fullName": {
+     "nameRu": "НомерСтроки",
+     "nameEn": "LineNumber"
+    },
+    "editFormat": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+    "type": {
+     "types": ["NUMBER"],
+     "composite": false,
+     "qualifiers": [{
+      "precision": 5,
+      "nonNegative": false,
+      "scale": 0
+     }]
+    },
+    "uuid": "ad429002-8810-4537-9a1d-2e843fea4982",
+    "mdoReference": {
+     "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.ТабличнаяЧасть.ТабличнаяЧастьОбработки.СтандартныйРеквизит.НомерСтроки",
+     "type": "STANDARD_ATTRIBUTE",
+     "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.TabularSection.ТабличнаяЧастьОбработки.StandardAttribute.LineNumber"
+    },
+    "supportVariant": "NONE",
+    "fillFromFillingValue": false,
+    "synonym": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+    "passwordMode": false,
     "comment": "",
     "markNegatives": false,
     "extendedEdit": false,
     "mask": ""
    }
   ],
-  "comment": "",
+  "uuid": "ad429002-8810-4537-9a1d-2e843fea4982",
+  "mdoReference": {
+   "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.ТабличнаяЧасть.ТабличнаяЧастьОбработки",
+   "type": "TABULAR_SECTION",
+   "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.TabularSection.ТабличнаяЧастьОбработки"
+  },
+  "supportVariant": "NONE"
+ }],
+ "attributes": [{
+  "owner": {
+   "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка",
+   "type": "EXTERNAL_DATA_PROCESSOR",
+   "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка"
+  },
+  "fullTextSearch": "DONT_USE",
+  "indexing": "DONT_INDEX",
+  "kind": "CUSTOM",
+  "multiLine": false,
+  "toolTip": {"content": []},
+  "format": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+  "editFormat": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/toolTip"},
+  "type": {
+   "types": ["STRING"],
+   "composite": false,
+   "qualifiers": [{
+    "length": 10,
+    "allowedLength": 0
+   }]
+  },
+  "uuid": "bdbc7de7-e212-4c0e-a7c7-db82c215f725",
+  "mdoReference": {
+   "mdoRefRu": "ВнешняяОбработка.ТестоваяВнешняяОбработка.Реквизит.РеквизитОбработки",
+   "type": "ATTRIBUTE",
+   "mdoRef": "ExternalDataProcessor.ТестоваяВнешняяОбработка.Attribute.РеквизитОбработки"
+  },
+  "supportVariant": "NONE",
+  "fillFromFillingValue": false,
+  "synonym": {"content": [{
+   "langKey": "ru",
+   "value": "Реквизит обработки"
+  }]},
+  "passwordMode": false,
+  "name": "РеквизитОбработки",
   "objectBelonging": "OWN",
-  "commands": [],
-  "forms": [
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/owner"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "Обычная форма"
-      }
-     ]
-    },
-    "formType": "ORDINARY",
-    "name": "ОбычнаяФорма",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "973d4c92-4a27-4be7-895f-4c242a20bd45",
-    "mdoReference": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/auxiliaryForm"
-    },
-    "usePurposes": [
-     "MOBILE_PLATFORM_APPLICATION",
-     "PLATFORM_APPLICATION"
-    ],
-    "modules": [],
+  "comment": "",
+  "markNegatives": false,
+  "extendedEdit": false,
+  "mask": ""
+ }],
+ "comment": "",
+ "objectBelonging": "OWN",
+ "commands": [],
+ "forms": [
+  {
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/owner"},
+   "synonym": {"content": [{
+    "langKey": "ru",
+    "value": "Обычная форма"
+   }]},
+   "formType": "ORDINARY",
+   "name": "ОбычнаяФорма",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "973d4c92-4a27-4be7-895f-4c242a20bd45",
+   "mdoReference": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/auxiliaryForm"},
+   "usePurposes": [
+    "MOBILE_PLATFORM_APPLICATION",
+    "PLATFORM_APPLICATION"
+   ],
+   "modules": [],
+   "supportVariant": "NONE"
+  },
+  {
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/attributes/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute/owner"},
+   "synonym": {"content": [{
+    "langKey": "ru",
+    "value": "Форма"
+   }]},
+   "formType": "MANAGED",
+   "name": "Форма",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "b1c1a9cc-1ef8-4a92-b48c-984b79293f16",
+   "mdoReference": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/defaultForm"},
+   "usePurposes": [
+    "MOBILE_PLATFORM_APPLICATION",
+    "PLATFORM_APPLICATION"
+   ],
+   "modules": [{
+    "owner": {"@reference": "/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor/defaultForm"},
+    "isProtected": false,
+    "moduleType": "FormModule",
     "supportVariant": "NONE"
-   },
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/attributes\/com.github._1c_syntax.bsl.mdo.children.ObjectAttribute\/owner"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "Форма"
-      }
-     ]
-    },
-    "formType": "MANAGED",
-    "name": "Форма",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "b1c1a9cc-1ef8-4a92-b48c-984b79293f16",
-    "mdoReference": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/defaultForm"
-    },
-    "usePurposes": [
-     "MOBILE_PLATFORM_APPLICATION",
-     "PLATFORM_APPLICATION"
-    ],
-    "modules": [
-     {
-      "owner": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdclasses.ExternalDataProcessor\/defaultForm"
-      },
-      "isProtected": false,
-      "moduleType": "FormModule",
-      "supportVariant": "NONE"
-     }
-    ],
-    "supportVariant": "NONE"
-   }
-  ]
- }
-}
+   }],
+   "supportVariant": "NONE"
+  }
+ ]
+}}

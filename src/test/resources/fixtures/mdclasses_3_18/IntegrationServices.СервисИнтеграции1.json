@@ -1,75 +1,59 @@
-{
- "com.github._1c_syntax.bsl.mdo.IntegrationService": {
-  "mdoType": "INTEGRATION_SERVICE",
-  "description": "СервисИнтеграции1",
-  "integrationServiceChannels": [
-   {
-    "owner": {
-     "mdoRefRu": "СервисИнтеграции.СервисИнтеграции1",
-     "type": "INTEGRATION_SERVICE",
-     "mdoRef": "IntegrationService.СервисИнтеграции1"
-    },
-    "receiveMessageProcessing": "",
-    "messageDirection": "SEND",
-    "synonym": {
-     "content": []
-    },
-    "externalIntegrationServiceChannelName": "Имя",
-    "name": "КаналСервисаИнтеграции2",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "69b7fd46-77b8-465a-abcc-a59c1e2ae126",
-    "mdoReference": {
-     "mdoRefRu": "СервисИнтеграции.СервисИнтеграции1.КаналСервисаИнтеграции.КаналСервисаИнтеграции2",
-     "type": "INTEGRATION_SERVICE_CHANNEL",
-     "mdoRef": "IntegrationService.СервисИнтеграции1.IntegrationServiceChannel.КаналСервисаИнтеграции2"
-    },
-    "supportVariant": "NONE"
+{"com.github._1c_syntax.bsl.mdo.IntegrationService": {
+ "mdoType": "INTEGRATION_SERVICE",
+ "description": "СервисИнтеграции1",
+ "integrationServiceChannels": [
+  {
+   "owner": {
+    "mdoRefRu": "СервисИнтеграции.СервисИнтеграции1",
+    "type": "INTEGRATION_SERVICE",
+    "mdoRef": "IntegrationService.СервисИнтеграции1"
    },
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.IntegrationService\/integrationServiceChannels\/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel\/owner"
-    },
-    "receiveMessageProcessing": "КаналСервисаИнтеграции1ОбработкаПолученияСообщения",
-    "messageDirection": "RECEIVE",
-    "synonym": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.IntegrationService\/integrationServiceChannels\/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel\/synonym"
-    },
-    "externalIntegrationServiceChannelName": "Имя",
-    "name": "КаналСервисаИнтеграции1",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "fd0a0d02-c211-4985-ab9e-f0e7e63a6943",
-    "mdoReference": {
-     "mdoRefRu": "СервисИнтеграции.СервисИнтеграции1.КаналСервисаИнтеграции.КаналСервисаИнтеграции1",
-     "type": "INTEGRATION_SERVICE_CHANNEL",
-     "mdoRef": "IntegrationService.СервисИнтеграции1.IntegrationServiceChannel.КаналСервисаИнтеграции1"
-    },
-    "supportVariant": "NONE"
-   }
-  ],
-  "externalIntegrationServiceAddress": "",
-  "mdoReference": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.IntegrationService\/integrationServiceChannels\/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel\/owner"
+   "receiveMessageProcessing": "",
+   "messageDirection": "SEND",
+   "synonym": {"content": []},
+   "externalIntegrationServiceChannelName": "Имя",
+   "name": "КаналСервисаИнтеграции2",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "69b7fd46-77b8-465a-abcc-a59c1e2ae126",
+   "mdoReference": {
+    "mdoRefRu": "СервисИнтеграции.СервисИнтеграции1.КаналСервисаИнтеграции.КаналСервисаИнтеграции2",
+    "type": "INTEGRATION_SERVICE_CHANNEL",
+    "mdoRef": "IntegrationService.СервисИнтеграции1.IntegrationServiceChannel.КаналСервисаИнтеграции2"
+   },
+   "supportVariant": "NONE"
   },
-  "uuid": "94ed2401-fd3c-4e92-b34d-1cdad2d8ee42",
-  "mdoRef": "IntegrationService.СервисИнтеграции1",
-  "modules": [
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.IntegrationService\/integrationServiceChannels\/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel\/owner"
-    },
-    "isProtected": false,
-    "moduleType": "IntegrationServiceModule",
-    "supportVariant": "NONE"
-   }
-  ],
-  "supportVariant": "NONE",
-  "synonym": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.IntegrationService\/integrationServiceChannels\/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel\/synonym"
-  },
-  "name": "СервисИнтеграции1",
-  "comment": "",
-  "objectBelonging": "OWN"
- }
-}
+  {
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.IntegrationService/integrationServiceChannels/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel/owner"},
+   "receiveMessageProcessing": "КаналСервисаИнтеграции1ОбработкаПолученияСообщения",
+   "messageDirection": "RECEIVE",
+   "synonym": {"@reference": "/com.github._1c_syntax.bsl.mdo.IntegrationService/integrationServiceChannels/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel/synonym"},
+   "externalIntegrationServiceChannelName": "Имя",
+   "name": "КаналСервисаИнтеграции1",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "fd0a0d02-c211-4985-ab9e-f0e7e63a6943",
+   "mdoReference": {
+    "mdoRefRu": "СервисИнтеграции.СервисИнтеграции1.КаналСервисаИнтеграции.КаналСервисаИнтеграции1",
+    "type": "INTEGRATION_SERVICE_CHANNEL",
+    "mdoRef": "IntegrationService.СервисИнтеграции1.IntegrationServiceChannel.КаналСервисаИнтеграции1"
+   },
+   "supportVariant": "NONE"
+  }
+ ],
+ "externalIntegrationServiceAddress": "",
+ "mdoReference": {"@reference": "/com.github._1c_syntax.bsl.mdo.IntegrationService/integrationServiceChannels/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel/owner"},
+ "uuid": "94ed2401-fd3c-4e92-b34d-1cdad2d8ee42",
+ "mdoRef": "IntegrationService.СервисИнтеграции1",
+ "modules": [{
+  "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.IntegrationService/integrationServiceChannels/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel/owner"},
+  "isProtected": false,
+  "moduleType": "IntegrationServiceModule",
+  "supportVariant": "NONE"
+ }],
+ "supportVariant": "NONE",
+ "synonym": {"@reference": "/com.github._1c_syntax.bsl.mdo.IntegrationService/integrationServiceChannels/com.github._1c_syntax.bsl.mdo.children.IntegrationServiceChannel/synonym"},
+ "name": "СервисИнтеграции1",
+ "comment": "",
+ "objectBelonging": "OWN"
+}}

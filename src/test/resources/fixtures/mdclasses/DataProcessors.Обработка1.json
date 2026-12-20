@@ -1,129 +1,97 @@
-{
- "com.github._1c_syntax.bsl.mdo.DataProcessor": {
-  "mdoType": "DATA_PROCESSOR",
-  "defaultFormMap": [
-   "AUX_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdo.DataProcessor\/auxiliaryForm"
+{"com.github._1c_syntax.bsl.mdo.DataProcessor": {
+ "mdoType": "DATA_PROCESSOR",
+ "defaultFormMap": [
+  "AUX_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdo.DataProcessor/auxiliaryForm"},
+  "DEFAULT_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdo.DataProcessor/defaultForm"}
+ ],
+ "possibleRights": [
+  "EDIT",
+  "USE",
+  "VIEW"
+ ],
+ "templates": [],
+ "description": "Обработка1",
+ "defaultForm": {
+  "mdoRefRu": "Обработка.Обработка1.Форма.Форма",
+  "type": "FORM",
+  "mdoRef": "DataProcessor.Обработка1.Form.Форма"
+ },
+ "explanation": {"content": []},
+ "mdoReference": {"@reference": "/com.github._1c_syntax.bsl.mdo.DataProcessor/forms/com.github._1c_syntax.bsl.mdo.children.ObjectForm/owner"},
+ "uuid": "a7c57ba0-75d8-487d-b8ea-ae5083d8a503",
+ "mdoRef": "DataProcessor.Обработка1",
+ "modules": [],
+ "supportVariant": "NONE",
+ "synonym": {"@reference": "/com.github._1c_syntax.bsl.mdo.DataProcessor/explanation"},
+ "auxiliaryForm": {
+  "mdoRefRu": "",
+  "type": "UNKNOWN",
+  "mdoRef": ""
+ },
+ "name": "Обработка1",
+ "tabularSections": [],
+ "attributes": [],
+ "comment": "",
+ "objectBelonging": "OWN",
+ "commands": [],
+ "forms": [
+  {
+   "owner": {
+    "mdoRefRu": "Обработка.Обработка1",
+    "type": "DATA_PROCESSOR",
+    "mdoRef": "DataProcessor.Обработка1"
    },
-   "DEFAULT_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdo.DataProcessor\/defaultForm"
-   }
-  ],
-  "possibleRights": [
-   "EDIT",
-   "USE",
-   "VIEW"
-  ],
-  "templates": [],
-  "description": "Обработка1",
-  "defaultForm": {
-   "mdoRefRu": "Обработка.Обработка1.Форма.Форма",
-   "type": "FORM",
-   "mdoRef": "DataProcessor.Обработка1.Form.Форма"
-  },
-  "explanation": {
-   "content": []
-  },
-  "mdoReference": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.DataProcessor\/forms\/com.github._1c_syntax.bsl.mdo.children.ObjectForm\/owner"
-  },
-  "uuid": "a7c57ba0-75d8-487d-b8ea-ae5083d8a503",
-  "mdoRef": "DataProcessor.Обработка1",
-  "modules": [],
-  "supportVariant": "NONE",
-  "synonym": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.DataProcessor\/explanation"
-  },
-  "auxiliaryForm": {
-   "mdoRefRu": "",
-   "type": "UNKNOWN",
-   "mdoRef": ""
-  },
-  "name": "Обработка1",
-  "tabularSections": [],
-  "attributes": [],
-  "comment": "",
-  "objectBelonging": "OWN",
-  "commands": [],
-  "forms": [
-   {
-    "owner": {
-     "mdoRefRu": "Обработка.Обработка1",
-     "type": "DATA_PROCESSOR",
-     "mdoRef": "DataProcessor.Обработка1"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "Форма"
-      }
-     ]
-    },
-    "formType": "MANAGED",
-    "name": "Форма",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "5a32de80-b66f-4d6d-be8b-a117f5f71480",
-    "mdoReference": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.DataProcessor\/defaultForm"
-    },
-    "usePurposes": [
-     "MOBILE_PLATFORM_APPLICATION",
-     "PLATFORM_APPLICATION"
-    ],
-    "modules": [
-     {
-      "owner": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdo.DataProcessor\/defaultForm"
-      },
-      "isProtected": false,
-      "moduleType": "FormModule",
-      "supportVariant": "NONE"
-     }
-    ],
+   "synonym": {"content": [{
+    "langKey": "ru",
+    "value": "Форма"
+   }]},
+   "formType": "MANAGED",
+   "name": "Форма",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "5a32de80-b66f-4d6d-be8b-a117f5f71480",
+   "mdoReference": {"@reference": "/com.github._1c_syntax.bsl.mdo.DataProcessor/defaultForm"},
+   "usePurposes": [
+    "MOBILE_PLATFORM_APPLICATION",
+    "PLATFORM_APPLICATION"
+   ],
+   "modules": [{
+    "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.DataProcessor/defaultForm"},
+    "isProtected": false,
+    "moduleType": "FormModule",
     "supportVariant": "NONE"
+   }],
+   "supportVariant": "NONE"
+  },
+  {
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.DataProcessor/forms/com.github._1c_syntax.bsl.mdo.children.ObjectForm/owner"},
+   "synonym": {"content": [{
+    "langKey": "ru",
+    "value": "ЖурналРегистрации"
+   }]},
+   "formType": "MANAGED",
+   "name": "ЖурналРегистрации",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "5a32de80-f66f-4d6d-be8b-a117f5f71480",
+   "mdoReference": {
+    "mdoRefRu": "Обработка.Обработка1.Форма.ЖурналРегистрации",
+    "type": "FORM",
+    "mdoRef": "DataProcessor.Обработка1.Form.ЖурналРегистрации"
    },
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.DataProcessor\/forms\/com.github._1c_syntax.bsl.mdo.children.ObjectForm\/owner"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "ЖурналРегистрации"
-      }
-     ]
-    },
-    "formType": "MANAGED",
-    "name": "ЖурналРегистрации",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "5a32de80-f66f-4d6d-be8b-a117f5f71480",
-    "mdoReference": {
-     "mdoRefRu": "Обработка.Обработка1.Форма.ЖурналРегистрации",
-     "type": "FORM",
-     "mdoRef": "DataProcessor.Обработка1.Form.ЖурналРегистрации"
-    },
-    "usePurposes": [
-     "MOBILE_PLATFORM_APPLICATION",
-     "PLATFORM_APPLICATION"
-    ],
-    "modules": [
-     {
-      "owner": {
-       "@reference": "\/com.github._1c_syntax.bsl.mdo.DataProcessor\/forms\/com.github._1c_syntax.bsl.mdo.children.ObjectForm[2]\/mdoReference"
-      },
-      "isProtected": false,
-      "moduleType": "FormModule",
-      "supportVariant": "NONE"
-     }
-    ],
+   "usePurposes": [
+    "MOBILE_PLATFORM_APPLICATION",
+    "PLATFORM_APPLICATION"
+   ],
+   "modules": [{
+    "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.DataProcessor/forms/com.github._1c_syntax.bsl.mdo.children.ObjectForm[2]/mdoReference"},
+    "isProtected": false,
+    "moduleType": "FormModule",
     "supportVariant": "NONE"
-   }
-  ]
- }
-}
+   }],
+   "supportVariant": "NONE"
+  }
+ ]
+}}
