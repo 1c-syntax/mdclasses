@@ -1,56 +1,52 @@
-{
- "com.github._1c_syntax.bsl.mdo.children.Dimension": {
-  "owner": {
-   "mdoRefRu": "РегистрСведений.СклоненияПредставленийОбъектов",
-   "type": "INFORMATION_REGISTER",
-   "mdoRef": "InformationRegister.СклоненияПредставленийОбъектов"
-  },
-  "fullTextSearch": "USE",
-  "mdoType": "DIMENSION",
-  "indexing": "DONT_INDEX",
-  "possibleRights": [
-   "EDIT",
-   "VIEW"
-  ],
-  "kind": "CUSTOM",
-  "description": "Объект",
-  "useInTotals": true,
-  "mdoReference": {
-   "mdoRefRu": "РегистрСведений.СклоненияПредставленийОбъектов.Измерение.Объект",
-   "type": "DIMENSION",
-   "mdoRef": "InformationRegister.СклоненияПредставленийОбъектов.Dimension.Объект"
-  },
-  "uuid": "1037ecb7-6819-4ba2-8c93-eccbbdf825be",
-  "baseDimension": false,
-  "mdoRef": "InformationRegister.СклоненияПредставленийОбъектов.Dimension.Объект",
-  "master": true,
-  "supportVariant": "NOT_EDITABLE",
-  "synonym": {
-   "content": [
-    {
-     "langKey": "ru",
-     "value": "Объект"
-    }
-   ]
-  },
-  "passwordMode": false,
-  "valueType": {
-   "types": [
-    {
-     "kind": "DEFINED_TYPE",
-     "variant": "METADATA",
-     "fullName": {
-      "nameRu": "ОпределяемыйТип.ОбъектСклонения",
-      "nameEn": "DefinedType.ОбъектСклонения"
-     }
-    }
-   ],
-   "composite": false,
-   "qualifiers": []
-  },
-  "name": "Объект",
-  "comment": "",
-  "objectBelonging": "OWN",
-  "denyIncompleteValues": false
- }
-}
+{"com.github._1c_syntax.bsl.mdo.children.Dimension": {
+ "owner": {
+  "mdoRefRu": "РегистрСведений.СклоненияПредставленийОбъектов",
+  "type": "INFORMATION_REGISTER",
+  "mdoRef": "InformationRegister.СклоненияПредставленийОбъектов"
+ },
+ "fullTextSearch": "USE",
+ "mdoType": "DIMENSION",
+ "indexing": "DONT_INDEX",
+ "possibleRights": [
+  "EDIT",
+  "VIEW"
+ ],
+ "kind": "CUSTOM",
+ "toolTip": {"content": [{
+  "langKey": "ru",
+  "value": "Ссылка на элемент справочника, к которому относится представление или пустая ссылка (для случаев когда склонение представления выполнялось без указания ссылки на объект)"
+ }]},
+ "description": "Объект",
+ "useInTotals": true,
+ "mdoReference": {
+  "mdoRefRu": "РегистрСведений.СклоненияПредставленийОбъектов.Измерение.Объект",
+  "type": "DIMENSION",
+  "mdoRef": "InformationRegister.СклоненияПредставленийОбъектов.Dimension.Объект"
+ },
+ "uuid": "1037ecb7-6819-4ba2-8c93-eccbbdf825be",
+ "baseDimension": false,
+ "mdoRef": "InformationRegister.СклоненияПредставленийОбъектов.Dimension.Объект",
+ "master": true,
+ "supportVariant": "NOT_EDITABLE",
+ "synonym": {"content": [{
+  "langKey": "ru",
+  "value": "Объект"
+ }]},
+ "passwordMode": false,
+ "valueType": {
+  "types": [{
+   "kind": "DEFINED_TYPE",
+   "variant": "METADATA",
+   "fullName": {
+    "nameRu": "ОпределяемыйТип.ОбъектСклонения",
+    "nameEn": "DefinedType.ОбъектСклонения"
+   }
+  }],
+  "composite": false,
+  "qualifiers": []
+ },
+ "name": "Объект",
+ "comment": "",
+ "objectBelonging": "OWN",
+ "denyIncompleteValues": false
+}}

@@ -57,6 +57,9 @@ public class FormGroup implements FormElement, FormElementOwner, FormEventHandle
   MultiLanguageString title = MultiLanguageString.EMPTY;
 
   @Default
+  MultiLanguageString toolTip = MultiLanguageString.EMPTY;
+
+  @Default
   String comment = "";
 
   @Singular("addEventHandlers")

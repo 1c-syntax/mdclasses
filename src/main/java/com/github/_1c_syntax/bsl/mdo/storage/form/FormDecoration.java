@@ -55,6 +55,9 @@ public class FormDecoration implements FormElement, FormElementOwner, FormEventH
   MultiLanguageString title = MultiLanguageString.EMPTY;
 
   @Default
+  MultiLanguageString toolTip = MultiLanguageString.EMPTY;
+
+  @Default
   String comment = "";
 
   @Singular("addEventHandlers")

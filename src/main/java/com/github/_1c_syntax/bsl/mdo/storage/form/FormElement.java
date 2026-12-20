@@ -41,4 +41,14 @@ public interface FormElement extends FormItem {
    * Заголовок элемента
    */
   MultiLanguageString getTitle();
+
+  /**
+   * Всплывающая подсказка элемента.
+   * <p>
+   * Значение по умолчанию {@link MultiLanguageString#EMPTY} для элементов формы,
+   * у которых подсказка не предусмотрена (например, {@link FormButton}, получающий подсказку из команды)
+   */
+  default MultiLanguageString getToolTip() {
+    return MultiLanguageString.EMPTY;
+  }
 }

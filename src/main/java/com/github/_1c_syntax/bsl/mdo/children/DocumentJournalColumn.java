@@ -72,6 +72,8 @@ public class DocumentJournalColumn implements Attribute {
   IndexingType indexing = IndexingType.DONT_INDEX;
   @Default
   UseMode fullTextSearch = UseMode.DONT_USE;
+  @Default
+  MultiLanguageString toolTip = MultiLanguageString.EMPTY;
 
   /*
    * Свое

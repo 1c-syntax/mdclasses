@@ -82,6 +82,8 @@ public class RecalculationDimension implements Attribute, AccessRightsOwner {
   @Default
   UseMode fullTextSearch = UseMode.DONT_USE;
   @Default
+  MultiLanguageString toolTip = MultiLanguageString.EMPTY;
+  @Default
   @Getter(AccessLevel.NONE)
   ValueTypeDescription type = ValueTypeDescription.EMPTY;
 

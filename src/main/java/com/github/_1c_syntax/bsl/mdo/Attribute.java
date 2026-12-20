@@ -24,6 +24,7 @@ package com.github._1c_syntax.bsl.mdo;
 import com.github._1c_syntax.bsl.mdo.support.AttributeKind;
 import com.github._1c_syntax.bsl.mdo.support.IndexingType;
 import com.github._1c_syntax.bsl.mdo.support.UseMode;
+import com.github._1c_syntax.bsl.types.MultiLanguageString;
 
 /**
  * Интерфейс объектов, выступающих в роли реквизитов, т.е. хранящих данные
@@ -49,4 +50,9 @@ public interface Attribute extends MDChild, ValueTypeOwner {
    * Режим использования полнотекстового поиска
    */
   UseMode getFullTextSearch();
+
+  /**
+   * Всплывающая подсказка
+   */
+  MultiLanguageString getToolTip();
 }

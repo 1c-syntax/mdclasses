@@ -1,163 +1,117 @@
-{
- "com.github._1c_syntax.bsl.mdo.Report": {
-  "mdoType": "REPORT",
-  "defaultFormMap": [
-   "AUX_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
+{"com.github._1c_syntax.bsl.mdo.Report": {
+ "mdoType": "REPORT",
+ "defaultFormMap": [
+  "AUX_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"},
+  "AUX_SETTINGS_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"},
+  "DEFAULT_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"},
+  "SETTINGS_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"},
+  "VARIANT_FORM",
+  {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"}
+ ],
+ "possibleRights": [
+  "EDIT",
+  "USE",
+  "VIEW"
+ ],
+ "templates": [
+  {
+   "templateType": "TEXT_DOCUMENT",
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/mdoReference"},
+   "synonym": {"content": [{
+    "langKey": "ru",
+    "value": "Текстовый документ"
+   }]},
+   "name": "ТекстовыйДокумент",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "7f3604a2-474a-4597-ad56-e48854d02085",
+   "mdoReference": {
+    "mdoRefRu": "Отчет.Отчет1.Макет.ТекстовыйДокумент",
+    "type": "TEMPLATE",
+    "mdoRef": "Report.Отчет1.Template.ТекстовыйДокумент"
    },
-   "AUX_SETTINGS_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
+   "supportVariant": "NONE"
+  },
+  {
+   "templateType": "SPREADSHEET_DOCUMENT",
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/mdoReference"},
+   "synonym": {"content": [{
+    "langKey": "ru",
+    "value": "Макет отчета"
+   }]},
+   "name": "МакетОтчета",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "938a7553-1ef1-4d93-b071-0ef1c0740f5b",
+   "mdoReference": {
+    "mdoRefRu": "Отчет.Отчет1.Макет.МакетОтчета",
+    "type": "TEMPLATE",
+    "mdoRef": "Report.Отчет1.Template.МакетОтчета"
    },
-   "DEFAULT_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
+   "supportVariant": "NONE"
+  },
+  {
+   "templateType": "DATA_COMPOSITION_SCHEME",
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/mdoReference"},
+   "synonym": {"content": [{
+    "langKey": "ru",
+    "value": "СКД"
+   }]},
+   "name": "СКД",
+   "objectBelonging": "OWN",
+   "comment": "",
+   "uuid": "e205e6cf-c198-406f-8658-9223527a0d58",
+   "mdoReference": {
+    "mdoRefRu": "Отчет.Отчет1.Макет.СКД",
+    "type": "TEMPLATE",
+    "mdoRef": "Report.Отчет1.Template.СКД"
    },
-   "SETTINGS_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
-   },
-   "VARIANT_FORM",
-   {
-    "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
-   }
-  ],
-  "possibleRights": [
-   "EDIT",
-   "USE",
-   "VIEW"
-  ],
-  "templates": [
-   {
-    "templateType": "TEXT_DOCUMENT",
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/mdoReference"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "Текстовый документ"
-      }
-     ]
-    },
-    "name": "ТекстовыйДокумент",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "7f3604a2-474a-4597-ad56-e48854d02085",
-    "mdoReference": {
-     "mdoRefRu": "Отчет.Отчет1.Макет.ТекстовыйДокумент",
-     "type": "TEMPLATE",
-     "mdoRef": "Report.Отчет1.Template.ТекстовыйДокумент"
-    },
-    "supportVariant": "NONE"
-   },
-   {
-    "templateType": "SPREADSHEET_DOCUMENT",
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/mdoReference"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "Макет отчета"
-      }
-     ]
-    },
-    "name": "МакетОтчета",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "938a7553-1ef1-4d93-b071-0ef1c0740f5b",
-    "mdoReference": {
-     "mdoRefRu": "Отчет.Отчет1.Макет.МакетОтчета",
-     "type": "TEMPLATE",
-     "mdoRef": "Report.Отчет1.Template.МакетОтчета"
-    },
-    "supportVariant": "NONE"
-   },
-   {
-    "templateType": "DATA_COMPOSITION_SCHEME",
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/mdoReference"
-    },
-    "synonym": {
-     "content": [
-      {
-       "langKey": "ru",
-       "value": "СКД"
-      }
-     ]
-    },
-    "name": "СКД",
-    "objectBelonging": "OWN",
-    "comment": "",
-    "uuid": "e205e6cf-c198-406f-8658-9223527a0d58",
-    "mdoReference": {
-     "mdoRefRu": "Отчет.Отчет1.Макет.СКД",
-     "type": "TEMPLATE",
-     "mdoRef": "Report.Отчет1.Template.СКД"
-    },
-    "supportVariant": "NONE"
-   }
-  ],
-  "description": "Отчет1",
-  "defaultForm": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
-  },
-  "explanation": {
-   "content": []
-  },
-  "mdoReference": {
-   "mdoRefRu": "Отчет.Отчет1",
-   "type": "REPORT",
-   "mdoRef": "Report.Отчет1"
-  },
-  "uuid": "34d3754d-298c-4786-92f6-a487db249fc7",
-  "defaultSettingsForm": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
-  },
-  "mdoRef": "Report.Отчет1",
-  "modules": [
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/mdoReference"
-    },
-    "isProtected": false,
-    "moduleType": "ManagerModule",
-    "supportVariant": "NONE"
-   },
-   {
-    "owner": {
-     "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/mdoReference"
-    },
-    "isProtected": false,
-    "moduleType": "ObjectModule",
-    "supportVariant": "NONE"
-   }
-  ],
-  "supportVariant": "NONE",
-  "synonym": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/explanation"
-  },
-  "auxiliaryForm": {
-   "mdoRefRu": "",
-   "type": "UNKNOWN",
-   "mdoRef": ""
-  },
-  "name": "Отчет1",
-  "tabularSections": [],
-  "attributes": [],
-  "comment": "",
-  "objectBelonging": "OWN",
-  "auxiliarySettingsForm": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
-  },
-  "commands": [],
-  "forms": [],
-  "defaultVariantForm": {
-   "@reference": "\/com.github._1c_syntax.bsl.mdo.Report\/auxiliaryForm"
+   "supportVariant": "NONE"
   }
- }
-}
+ ],
+ "description": "Отчет1",
+ "defaultForm": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"},
+ "explanation": {"content": []},
+ "mdoReference": {
+  "mdoRefRu": "Отчет.Отчет1",
+  "type": "REPORT",
+  "mdoRef": "Report.Отчет1"
+ },
+ "uuid": "34d3754d-298c-4786-92f6-a487db249fc7",
+ "defaultSettingsForm": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"},
+ "mdoRef": "Report.Отчет1",
+ "modules": [
+  {
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/mdoReference"},
+   "isProtected": false,
+   "moduleType": "ManagerModule",
+   "supportVariant": "NONE"
+  },
+  {
+   "owner": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/mdoReference"},
+   "isProtected": false,
+   "moduleType": "ObjectModule",
+   "supportVariant": "NONE"
+  }
+ ],
+ "supportVariant": "NONE",
+ "synonym": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/explanation"},
+ "auxiliaryForm": {
+  "mdoRefRu": "",
+  "type": "UNKNOWN",
+  "mdoRef": ""
+ },
+ "name": "Отчет1",
+ "tabularSections": [],
+ "attributes": [],
+ "comment": "",
+ "objectBelonging": "OWN",
+ "auxiliarySettingsForm": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"},
+ "commands": [],
+ "forms": [],
+ "defaultVariantForm": {"@reference": "/com.github._1c_syntax.bsl.mdo.Report/auxiliaryForm"}
+}}
