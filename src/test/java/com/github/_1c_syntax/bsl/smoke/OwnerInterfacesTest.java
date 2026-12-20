@@ -45,14 +45,15 @@ class OwnerInterfacesTest {
   void declaringClassImplementsOwnerInterface(String fieldName, Class<?> ownerInterface, int expectedCount) {
     try (var scanResult = new ClassGraph()
       .enableClassInfo()
+      .enableClasspath()
       .acceptPackages(MDO_PACKAGE)
       .scan()) {
 
       var violatingClasses = scanResult.getAllClasses().stream()
         .filter(ci -> !ci.isInterface())
-        .filter(ci -> !ci.isInnerClass())
+        .filter(ci -> !ci.isNestedClass())
         .filter(ci -> MDO_PACKAGE.equals(ci.getPackageName()))
-        .map(ClassInfo::loadClass)
+        .map(OwnerInterfacesTest::loadClass)
         .filter(clazz -> hasField(clazz, fieldName))
         .filter(clazz -> !ownerInterface.isAssignableFrom(clazz))
         .map(Class::getName)
@@ -67,16 +68,28 @@ class OwnerInterfacesTest {
   void ownerInterfaceHasExpectedImplementors(String fieldName, Class<?> ownerInterface, int expectedCount) {
     try (var scanResult = new ClassGraph()
       .enableClassInfo()
+      .enableClasspath()
       .acceptPackages(MDO_PACKAGE)
       .scan()) {
 
-      var implementors = scanResult.getClassesImplementing(ownerInterface).stream()
+      var implementors = scanResult.getAllClassesImplementing(ownerInterface).stream()
         .filter(ci -> !ci.isInterface())
-        .filter(ci -> !ci.isInnerClass())
+        .filter(ci -> !ci.isNestedClass())
         .filter(ci -> MDO_PACKAGE.equals(ci.getPackageName()))
         .count();
 
       assertThat(implementors).isEqualTo(expectedCount);
+    }
+  }
+
+  /**
+   * ClassGraph 5.x больше не загружает классы сам, поэтому загрузка выполняется через Class.forName.
+   */
+  private static Class<?> loadClass(ClassInfo classInfo) {
+    try {
+      return Class.forName(classInfo.getName());
+    } catch (ClassNotFoundException e) {
+      throw new IllegalStateException(e);
     }
   }
 

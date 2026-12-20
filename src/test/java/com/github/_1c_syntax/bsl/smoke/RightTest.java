@@ -39,10 +39,11 @@ class RightTest {
   void possibleRights() {
     try (var scanResult = new ClassGraph()
       .enableClassInfo()
+      .enableClasspath()
       .acceptPackages("com.github._1c_syntax.bsl")
       .scan()) {
 
-      var classes = scanResult.getClassesImplementing(AccessRightsOwner.class);
+      var classes = scanResult.getAllClassesImplementing(AccessRightsOwner.class);
 
       assertThat(classes).hasSize(51);
 

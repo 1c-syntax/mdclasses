@@ -264,6 +264,7 @@ public class Fixtures {
     try (var scanResult = new ClassGraph()
       .enableClassInfo()
       .enableAnnotationInfo()
+      .enableClasspath()
       .acceptPackages(
         "com.github._1c_syntax.bsl.mdo",
         "com.github._1c_syntax.bsl.mdclasses",
