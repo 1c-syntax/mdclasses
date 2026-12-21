@@ -174,10 +174,11 @@ public class Rights {
   private static Map<String, List<RoleRight>> computePossibleRights() {
     try (var scanResult = new ClassGraph()
       .enableClassInfo()
+      .enableClasspath()
       .acceptPackages("com.github._1c_syntax.bsl")
       .scan()) {
 
-      var classes = scanResult.getClassesImplementing(AccessRightsOwner.class);
+      var classes = scanResult.getAllClassesImplementing(AccessRightsOwner.class);
       Map<String, List<RoleRight>> rights = new HashMap<>();
 
       classes.stream()

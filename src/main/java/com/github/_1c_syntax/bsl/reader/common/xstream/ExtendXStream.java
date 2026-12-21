@@ -249,6 +249,7 @@ public class ExtendXStream extends XStream {
     try (var scanResult = new ClassGraph()
       .enableClassInfo()
       .enableAnnotationInfo()
+      .enableClasspath()
       .acceptPackages(convertersPackageName)
       .scan()) {
 
@@ -347,11 +348,12 @@ public class ExtendXStream extends XStream {
     // регистрация основных классов
     try (var scanResult = new ClassGraph()
       .enableClassInfo()
+      .enableClasspath()
       .acceptPackages("com.github._1c_syntax.bsl.mdo")
       .rejectPackages("com.github._1c_syntax.bsl.mdo.children")
       .scan()) {
 
-      scanResult.getClassesImplementing(MD.class.getName())
+      scanResult.getAllClassesImplementing(MD.class.getName())
         .filter(classInfo -> !classInfo.isInterface())
         .forEach((ClassInfo clazzInfo) -> {
           var clazz = getClassFromClassInfo(clazzInfo);
