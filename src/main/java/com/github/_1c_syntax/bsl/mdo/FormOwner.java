@@ -67,7 +67,9 @@ public interface FormOwner extends ChildrenOwner {
    */
   default Optional<ObjectForm> getDefaultForm(DefaultFormKind kind) {
     MdoReference link = getDefaultFormLink(kind);
-    if (link.isEmpty()) return Optional.empty();
+    if (link.isEmpty()) {
+      return Optional.empty();
+    }
     return getFormByLink(link);
   }
 

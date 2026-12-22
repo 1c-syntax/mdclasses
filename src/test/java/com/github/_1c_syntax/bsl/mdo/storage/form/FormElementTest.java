@@ -56,7 +56,6 @@ class FormElementTest {
     assertThat(formRef).isNotNull();
 
     var mdo = Fixtures.get(argumentsAccessor);
-    assertThat(mdo).isNotNull();
     assertThat(mdo).isInstanceOf(ChildrenOwner.class);
 
     var childOpt = ((ChildrenOwner) mdo).findChild(formRef);
@@ -111,7 +110,6 @@ class FormElementTest {
   })
   void shouldReadEmptyFormElements(ArgumentsAccessor argumentsAccessor) {
     var mdo = Fixtures.get(argumentsAccessor);
-    assertThat(mdo).isNotNull();
     assertThat(mdo).isInstanceOf(CommonForm.class);
 
     var form = (CommonForm) mdo;
@@ -138,7 +136,6 @@ class FormElementTest {
     assertThat(formRef).isNotNull();
 
     var mdo = Fixtures.get(argumentsAccessor);
-    assertThat(mdo).isNotNull();
     assertThat(mdo).isInstanceOf(ChildrenOwner.class);
 
     var childOpt = ((ChildrenOwner) mdo).findChild(formRef);

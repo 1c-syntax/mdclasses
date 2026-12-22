@@ -176,7 +176,7 @@ public class ModuleCollectionAssert extends AbstractAssert<ModuleCollectionAsser
    * Создаёт лаконичное представление модуля для вывода в diff.
    */
   private String toSummary(Module m) {
-    return String.format("Module{\n\t\t\turi=%s,\n\t\t\ttype=%s, protected=%s}",
+    return String.format("Module{%n\t\t\turi=%s,%n\t\t\ttype=%s, protected=%s}",
       m.getUri().toString().replace("%", "%%"), m.getModuleType(), m.isProtected());
   }
 }

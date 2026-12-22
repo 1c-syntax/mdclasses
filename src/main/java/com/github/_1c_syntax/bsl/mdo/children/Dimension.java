@@ -105,7 +105,7 @@ public class Dimension implements Attribute, AccessRightsOwner {
    * Признак базовое измерение.
    * Определяет, является ли измерение регистра расчета базовым.
    */
-  boolean baseDimension = false;
+  boolean baseDimension;
 
   /**
    * Возвращает перечень возможных прав доступа

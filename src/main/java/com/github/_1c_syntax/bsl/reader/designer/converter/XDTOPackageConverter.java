@@ -27,11 +27,13 @@ import com.github._1c_syntax.bsl.reader.common.converter.AbstractReadConverter;
 import com.github._1c_syntax.bsl.reader.common.xstream.ExtendXStream;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
+import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
 @DesignerConverter
+@Slf4j
 public class XDTOPackageConverter extends AbstractReadConverter {
 
   private static final String DATA_FIELD = "data";
@@ -44,7 +46,9 @@ public class XDTOPackageConverter extends AbstractReadConverter {
       data = (XdtoPackageData) ExtendXStream.read(reader,
         dataPath(readerContext.getCurrentPath(), readerContext.getName()));
     } catch (Exception e) {
-      // ничего не делаем, считаем файл битым
+      // неожиданная ошибка при чтении данных пакета: считаем файл битым
+      LOGGER.warn("Can't read data file for package '{}' at '{}' (skipped)",
+        readerContext.getName(), readerContext.getCurrentPath(), e);
       data = XdtoPackageData.EMPTY;
     }
 

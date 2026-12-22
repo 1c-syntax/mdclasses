@@ -27,6 +27,7 @@ import com.github._1c_syntax.bsl.reader.common.converter.AbstractReadConverter;
 import com.github._1c_syntax.bsl.reader.common.xstream.ExtendXStream;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
+import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
 
@@ -34,6 +35,7 @@ import java.nio.file.Path;
  * Конвертер для чтения ролей из формата ЕДТ
  */
 @EDTConverter
+@Slf4j
 public class RoleConverter extends AbstractReadConverter {
 
   private static final String DATA_FIELD = "data";
@@ -58,7 +60,8 @@ public class RoleConverter extends AbstractReadConverter {
         data = RoleData.EMPTY;
       }
     } catch (Exception e) {
-      // ничего не делаем, считаем файл битым
+      // файл битый — логируем и считаем права пустыми
+      LOGGER.warn("Can't read role rights data for role '{}' - it's broken (skipped)", readerContext.getCurrentPath(), e);
       data = RoleData.EMPTY;
     }
 

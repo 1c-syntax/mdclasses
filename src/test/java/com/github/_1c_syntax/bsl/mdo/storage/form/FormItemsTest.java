@@ -70,7 +70,6 @@ class FormItemsTest {
       .findFirst()
       .orElse(null);
 
-    assertThat(objectAttr).isNotNull();
     assertThat(objectAttr).isInstanceOf(FormAttribute.class);
 
     assertThat(objectAttr.getId()).isEqualTo(1);
@@ -118,7 +117,6 @@ class FormItemsTest {
     assertThat(formRef).isNotNull();
 
     var mdo = Fixtures.get(argumentsAccessor);
-    assertThat(mdo).isNotNull();
     assertThat(mdo).isInstanceOf(ChildrenOwner.class);
 
     var childOpt = ((ChildrenOwner) mdo).findChild(formRef);
@@ -187,13 +185,13 @@ class FormItemsTest {
     var plain = formData.getPlainAttributes();
     assertThat(plain)
       .isNotNull()
-      .hasSize(89);
-    assertThat(plain.get("Объект")).isEqualTo(objectAttr);
-    assertThat(plain.get("ТаблицаВопросовРаздела")).isEqualTo(tableAttr);
+      .hasSize(89)
+      .containsEntry("Объект", objectAttr)
+      .containsEntry("ТаблицаВопросовРаздела", tableAttr);
     assertThat(plain.get("ТаблицаВопросовРаздела.Наименование")).isNotNull();
     assertThat(plain.get("ТаблицаВопросовРаздела.Наименование").getId()).isEqualTo(2);
 
-    assertThat(plain.get("ТаблицаВопросовРаздела.СоставТабличногоВопроса")).isEqualTo(additionalCol);
+    assertThat(plain).containsEntry("ТаблицаВопросовРаздела.СоставТабличногоВопроса", additionalCol);
     assertThat(plain.get("ТаблицаВопросовРаздела.СоставТабличногоВопроса").getColumns()).hasSize(2);
     assertThat(plain.get("ТаблицаВопросовРаздела.СоставТабличногоВопроса.ЭлементарныйВопрос")).isNotNull();
     assertThat(plain.get("ТаблицаВопросовРаздела.СоставТабличногоВопроса.ЭлементарныйВопрос").getId())
@@ -201,7 +199,7 @@ class FormItemsTest {
     assertThat(plain.get("ТаблицаВопросовРаздела.СоставТабличногоВопроса.НомерСтроки")).isNotNull();
     assertThat(plain.get("ТаблицаВопросовРаздела.СоставТабличногоВопроса.НомерСтроки").getId()).isEqualTo(2);
 
-    assertThat(plain.get("ДеревоРазделов")).isEqualTo(treeAttr);
+    assertThat(plain).containsEntry("ДеревоРазделов", treeAttr);
     assertThat(plain.get("ДеревоРазделов.ПолныйКод")).isNotNull();
     assertThat(plain.get("ДеревоРазделов.ПолныйКод").getId()).isEqualTo(3);
 
@@ -255,7 +253,6 @@ class FormItemsTest {
     assertThat(formData).isNotNull();
 
     var objectAttr = findAttr(formData.getAttributes(), "Объект");
-    assertThat(objectAttr).isNotNull();
     assertThat(objectAttr).isInstanceOf(FormSimpleAttribute.class);
 
     var additionalColumns = objectAttr.getColumns().stream()
@@ -289,7 +286,7 @@ class FormItemsTest {
     assertThat(values.getColumns().getFirst().getName()).isEqualTo("НомерСтрокиПоВиду");
 
     var plain = formData.getPlainAttributes();
-    assertThat(plain.get("Объект.Пользователи")).isEqualTo(users);
+    assertThat(plain).containsEntry("Объект.Пользователи", users);
     assertThat(plain.get("Объект.Пользователи.НомерКартинки")).isNotNull();
     assertThat(plain.get("Объект.Пользователи.НомерКартинки").getId()).isEqualTo(1);
   }

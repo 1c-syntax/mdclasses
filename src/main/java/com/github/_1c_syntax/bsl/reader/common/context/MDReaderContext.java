@@ -121,23 +121,10 @@ public class MDReaderContext extends AbstractReaderContext {
     }
 
     realClass = computeRealClass;
-    if (Dimension.class.isAssignableFrom(realClass)) {
-      if (ConfigurationSource.DESIGNER.equals(mdReader.getConfigurationSource())) {
-        var parentFolder = currentPath.getParent().getFileName().toString();
-        if (MDOType.fromValue(parentFolder).isPresent()
-          && MDOType.fromValue(parentFolder).get() == MDOType.RECALCULATION) {
-          realClass = RecalculationDimension.class;
-          realClassName = realClass.getSimpleName();
-        }
-      } else {
-        var lastParent = ((ExtendReaderWrapper) reader).getLastParentPath();
-        if (lastParent.isPresent()
-          && MDOType.fromValue(lastParent.get()).isPresent()
-          && MDOType.fromValue(lastParent.get()).get() == MDOType.RECALCULATION) {
-          realClass = RecalculationDimension.class;
-          realClassName = realClass.getSimpleName();
-        }
-      }
+    var dimensionClass = resolveDimensionClass(reader, realClass);
+    if (dimensionClass != null) {
+      realClass = dimensionClass;
+      realClassName = realClass.getSimpleName();
     }
 
     builder = TransformationUtils.builder(realClass);
@@ -149,15 +136,7 @@ public class MDReaderContext extends AbstractReaderContext {
       supportVariant = SupportVariant.NONE;
     }
 
-    mdoType = MDOType.fromValue(realClassName).orElse(MDOType.UNKNOWN);
-    if (mdoType == MDOType.UNKNOWN) {
-      if (ExternalDataSourceTableField.class.isAssignableFrom(realClass)) {
-        realClassName = "Field";
-        mdoType = MDOType.fromValue(realClassName).orElse(MDOType.UNKNOWN);
-      } else if (RecalculationDimension.class.isAssignableFrom(realClass)) {
-        mdoType = MDOType.RECALCULATION_DIMENSION;
-      }
-    }
+    mdoType = resolveMdoType(realClass, realClassName);
 
     templateType = TemplateType.UNKNOWN;
     super.setValue(UUID_FIELD_NAME, uuid);
@@ -174,6 +153,54 @@ public class MDReaderContext extends AbstractReaderContext {
     mdoType = MDOType.STANDARD_ATTRIBUTE;
     templateType = TemplateType.UNKNOWN;
     childrenContexts = new ConcurrentHashMap<>();
+  }
+
+  /**
+   * Определение фактического класса измерения перерасчёта
+   *
+   * @param reader    Читатель
+   * @param realClass Фактический класс
+   * @return Класс RecalculationDimension или null, если не применимо
+   */
+  @Nullable
+  private Class<?> resolveDimensionClass(HierarchicalStreamReader reader, Class<?> realClass) {
+    if (!Dimension.class.isAssignableFrom(realClass)) {
+      return null;
+    }
+    if (mdReader.getConfigurationSource() == ConfigurationSource.DESIGNER) {
+      var parentFolder = currentPath.getParent().getFileName().toString();
+      if (MDOType.fromValue(parentFolder).isPresent()
+        && MDOType.fromValue(parentFolder).get() == MDOType.RECALCULATION) {
+        return RecalculationDimension.class;
+      }
+    } else {
+      var lastParent = ((ExtendReaderWrapper) reader).getLastParentPath();
+      if (lastParent.isPresent()
+        && MDOType.fromValue(lastParent.get()).isPresent()
+        && MDOType.fromValue(lastParent.get()).get() == MDOType.RECALCULATION) {
+        return RecalculationDimension.class;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Определение типа МДО по фактическому классу и имени
+   *
+   * @param realClass     Фактический класс
+   * @param realClassName Имя фактического класса
+   * @return Тип МДО
+   */
+  private static MDOType resolveMdoType(Class<?> realClass, String realClassName) {
+    var mdoType = MDOType.fromValue(realClassName).orElse(MDOType.UNKNOWN);
+    if (mdoType == MDOType.UNKNOWN) {
+      if (ExternalDataSourceTableField.class.isAssignableFrom(realClass)) {
+        mdoType = MDOType.fromValue("Field").orElse(MDOType.UNKNOWN);
+      } else if (RecalculationDimension.class.isAssignableFrom(realClass)) {
+        mdoType = MDOType.RECALCULATION_DIMENSION;
+      }
+    }
+    return mdoType;
   }
 
   @Override

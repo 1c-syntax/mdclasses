@@ -74,7 +74,8 @@ public enum DefaultFormKind implements EnumWithName {
   AUX_DATA_HISTORY_CHANGE_HISTORY_FORM("AuxiliaryDataHistoryChangeHistoryForm", "ДополнительнаяФормаИсторииИзмененийИсторииДанных"),
   AUX_DATA_HISTORY_VERSION_DATA_FORM("AuxiliaryDataHistoryVersionDataForm", "ДополнительнаяФормаДанныхВерсииИсторииДанных"),
   AUX_DATA_HISTORY_VERSION_DIFFERENCES_FORM("AuxiliaryDataHistoryVersionDifferencesForm", "ДополнительнаяФормаРазличийВерсийИсторииДанных"),
-  AUX_COLLABORATION_SYSTEM_USERS_CHOICE_FORM("AuxiliaryCollaborationSystemUsersChoiceForm", "ДополнительнаяФормаВыбораПользователейСистемыВзаимодействия");
+  AUX_COLLABORATION_SYSTEM_USERS_CHOICE_FORM("AuxiliaryCollaborationSystemUsersChoiceForm",
+    "ДополнительнаяФормаВыбораПользователейСистемыВзаимодействия");
 
   private static final Map<String, DefaultFormKind> KEYS = EnumWithName.computeKeys(values());
 

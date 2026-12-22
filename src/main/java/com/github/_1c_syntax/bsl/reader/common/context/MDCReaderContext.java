@@ -54,6 +54,10 @@ public class MDCReaderContext extends AbstractReaderContext {
   private static final String COMPATIBILITY_MODE_FILED_NAME = "compatibilityMode";
   private static final String COMPATIBILITY_EXTENSION_MODE_FILED_NAME = "configurationExtensionCompatibilityMode";
   private static final String CONFIGURATION_SOURCE_MODE_FILED_NAME = "configurationSource";
+  /**
+   * Версия совместимости при незаданном режиме (DontUse)
+   */
+  private static final int DONT_USE_COMPATIBILITY_VERSION = 99;
 
   /**
    * Режим совместимости
@@ -110,8 +114,10 @@ public class MDCReaderContext extends AbstractReaderContext {
 
     if (compatibilityMode == null) {
       setValue(COMPATIBILITY_MODE_FILED_NAME, configurationExtensionCompatibilityMode);
-    } else if (configurationExtensionCompatibilityMode.getVersion() == 99) {
+    } else if (configurationExtensionCompatibilityMode.getVersion() == DONT_USE_COMPATIBILITY_VERSION) {
       setValue(COMPATIBILITY_EXTENSION_MODE_FILED_NAME, compatibilityMode);
+    } else {
+      // Режим совместимости отличный от DontUse — поле не выставляем
     }
     setValue(CONFIGURATION_SOURCE_MODE_FILED_NAME, mdReader.getConfigurationSource());
 

@@ -72,6 +72,7 @@ import com.github._1c_syntax.bsl.mdo.storage.form.FormUnknown;
 import com.github._1c_syntax.bsl.reader.common.TransformationUtils;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import lombok.experimental.UtilityClass;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Files;
@@ -89,7 +90,15 @@ import java.util.stream.Collectors;
  * Вспомогательный класс для выполнения объединения объектов
  */
 @UtilityClass
+@Slf4j
 public class MDMerger {
+
+  private static final List<Class<?>> SPECIAL_CHILD_TYPES = List.of(
+    Form.class, Template.class, Command.class, Attribute.class, TabularSection.class,
+    PredefinedValue.class, EnumValue.class, Recalculation.class,
+    ExternalDataSourceTable.class, ExternalDataSourceCube.class,
+    ExternalDataSourceFunction.class, ExternalDataSourceCubeDimensionTable.class
+  );
 
   /**
    * Выполняет объединение конфигурации и расширения
@@ -461,7 +470,7 @@ public class MDMerger {
   private static Map<String, List<FormElement>> indexFormElementsByName(ManagedFormData extData) {
     Map<String, List<FormElement>> extByName = new HashMap<>();
     for (var element : extData.getPlainElements()) {
-      if (element.getName() != null && !element.getName().isEmpty()) {
+      if (!element.getName().isEmpty()) {
         extByName.computeIfAbsent(element.getName().toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(element);
       }
     }
@@ -588,6 +597,7 @@ public class MDMerger {
     try {
       return Files.isRegularFile(Path.of(uri));
     } catch (RuntimeException e) {
+      LOGGER.warn("Can't check module file '{}' (treated as missing)", uri, e);
       return false;
     }
   }
@@ -619,18 +629,7 @@ public class MDMerger {
    * Проверяет, является ли дочерний объект «специальным» (обрабатывается отдельно, а не через общий список children).
    */
   private static boolean isSpecialChild(MD child) {
-    return child instanceof Form
-      || child instanceof Template
-      || child instanceof Command
-      || child instanceof Attribute
-      || child instanceof TabularSection
-      || child instanceof PredefinedValue
-      || child instanceof EnumValue
-      || child instanceof Recalculation
-      || child instanceof ExternalDataSourceTable
-      || child instanceof ExternalDataSourceCube
-      || child instanceof ExternalDataSourceFunction
-      || child instanceof ExternalDataSourceCubeDimensionTable;
+    return SPECIAL_CHILD_TYPES.stream().anyMatch(type -> type.isInstance(child));
   }
 
   @Nullable

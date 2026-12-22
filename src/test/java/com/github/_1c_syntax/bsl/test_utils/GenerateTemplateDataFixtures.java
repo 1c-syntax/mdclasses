@@ -25,8 +25,7 @@ import com.github._1c_syntax.bsl.mdo.CommonTemplate;
 import com.github._1c_syntax.bsl.mdo.Template;
 import com.github._1c_syntax.bsl.mdo.TemplateOwner;
 import lombok.SneakyThrows;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Test;
+import lombok.experimental.UtilityClass;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,9 +36,12 @@ import java.util.List;
  * <p>
  * Загружает макеты (ObjectTemplate из родителей + CommonTemplate напрямую),
  * обходит их TemplateData и сохраняет JSON-фикстуры.
+ * <p>
+ * Запускается вручную как обычное java-приложение (метод {@link #main(String[])}) с classpath тестов,
+ * например из IDE. В обычный прогон тестов не входит.
  */
-@Disabled
-class GenerateTemplateDataFixtures {
+@UtilityClass
+public class GenerateTemplateDataFixtures {
 
   private static final Path FIXTURES_BASE = Fixtures.FIXTURES_PATH;
 
@@ -72,9 +74,8 @@ class GenerateTemplateDataFixtures {
     );
   }
 
-  @Test
   @SneakyThrows
-  void generateAll() {
+  public static void main(String[] args) {
     // ObjectTemplate (children)
     for (var pp : parents()) {
       var parent = Fixtures.get(pp.pack, pp.parentRef, true);

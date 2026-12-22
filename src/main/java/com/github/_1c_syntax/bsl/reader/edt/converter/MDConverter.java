@@ -31,8 +31,13 @@ import com.github._1c_syntax.bsl.reader.common.converter.AbstractReadConverter;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
 
+import java.util.Set;
+
 @EDTConverter
 public class MDConverter extends AbstractReadConverter {
+
+  private static final Set<Class<?>> EXCLUDED = Set.of(
+    Role.class, XDTOPackage.class, Subsystem.class, CommonModule.class, CommonTemplate.class);
 
   @Override
   public Object unmarshal(HierarchicalStreamReader reader, UnmarshallingContext context) {
@@ -41,11 +46,7 @@ public class MDConverter extends AbstractReadConverter {
 
   @Override
   public boolean canConvert(Class type) {
-    return !Role.class.isAssignableFrom(type)
-      && !XDTOPackage.class.isAssignableFrom(type)
-      && !Subsystem.class.isAssignableFrom(type)
-      && !CommonModule.class.isAssignableFrom(type)
-      && !CommonTemplate.class.isAssignableFrom(type)
+    return EXCLUDED.stream().noneMatch(ex -> ex.isAssignableFrom(type))
       && MDObject.class.isAssignableFrom(type);
   }
 }

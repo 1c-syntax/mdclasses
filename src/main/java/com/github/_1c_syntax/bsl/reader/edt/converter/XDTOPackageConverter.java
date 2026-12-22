@@ -27,10 +27,12 @@ import com.github._1c_syntax.bsl.reader.common.converter.AbstractReadConverter;
 import com.github._1c_syntax.bsl.reader.common.xstream.ExtendXStream;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
+import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
 
 @EDTConverter
+@Slf4j
 public class XDTOPackageConverter extends AbstractReadConverter {
 
   private static final String DATA_FIELD = "data";
@@ -42,7 +44,8 @@ public class XDTOPackageConverter extends AbstractReadConverter {
     try {
       data = (XdtoPackageData) ExtendXStream.read(reader, dataPath(readerContext.getCurrentPath()));
     } catch (Exception e) {
-      // ничего не делаем, считаем файл битым
+      // файл битый — логируем и считаем данные пустыми
+      LOGGER.warn("Can't read XDTO package data for package '{}' - it's broken (skipped)", readerContext.getCurrentPath(), e);
       data = XdtoPackageData.EMPTY;
     }
 

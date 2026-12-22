@@ -32,6 +32,7 @@ import com.github._1c_syntax.bsl.types.MdoReference;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ClassInfo;
 import lombok.experimental.UtilityClass;
+import lombok.extern.slf4j.Slf4j;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -46,6 +47,7 @@ import java.util.Map;
  * Помощник для работы с ролями и правами
  */
 @UtilityClass
+@Slf4j
 public class Rights {
 
   private static final Map<String, List<RoleRight>> POSSIBLE_RIGHTS = computePossibleRights();
@@ -195,6 +197,7 @@ public class Rights {
     try {
       clazz = (Class<AccessRightsOwner>) Class.forName(className);
     } catch (ClassNotFoundException e) {
+      LOGGER.warn("Can't load class '{}' for computing possible rights (skipped)", className, e);
       return Collections.emptyList();
     }
 
@@ -212,7 +215,7 @@ public class Rights {
             .toList();
         }
       } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException e) {
-        // no-op
+        LOGGER.warn("Can't invoke possibleRights() for class '{}' (skipped)", className, e);
       }
     }
 

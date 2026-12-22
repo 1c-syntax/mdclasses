@@ -31,11 +31,17 @@ import com.github._1c_syntax.bsl.reader.common.converter.AbstractReadConverter;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
 
+import java.util.Set;
+
 /**
  * Конвертер для дочерних элементов (атрибуты, операции и т.д.)
  */
 @EDTConverter
 public class MDChildConverter extends AbstractReadConverter {
+
+  private static final Set<Class<?>> EXCLUDED = Set.of(
+    ExternalDataSourceTable.class, ExternalDataSourceCube.class,
+    ExternalDataSourceCubeDimensionTable.class, ObjectTemplate.class, PredefinedValue.class);
 
   @Override
   public Object unmarshal(HierarchicalStreamReader reader, UnmarshallingContext context) {
@@ -44,11 +50,7 @@ public class MDChildConverter extends AbstractReadConverter {
 
   @Override
   public boolean canConvert(Class type) {
-    return !ExternalDataSourceTable.class.isAssignableFrom(type)
-      && !ExternalDataSourceCube.class.isAssignableFrom(type)
-      && !ExternalDataSourceCubeDimensionTable.class.isAssignableFrom(type)
-      && !ObjectTemplate.class.isAssignableFrom(type)
-      && !PredefinedValue.class.isAssignableFrom(type)
+    return EXCLUDED.stream().noneMatch(ex -> ex.isAssignableFrom(type))
       && MDChild.class.isAssignableFrom(type);
   }
 }

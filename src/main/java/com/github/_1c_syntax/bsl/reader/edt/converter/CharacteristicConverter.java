@@ -26,12 +26,14 @@ import com.github._1c_syntax.bsl.reader.common.xstream.ReadConverter;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Конвертер для чтения характеристик из EDT формата
  */
 @EDTConverter
+@Slf4j
 public class CharacteristicConverter implements ReadConverter {
 
   private static final String CHARACTERISTIC_TYPES_NODE = "characteristicTypes";
@@ -96,6 +98,7 @@ public class CharacteristicConverter implements ReadConverter {
     try {
       return MdoReference.create(value);
     } catch (IllegalArgumentException e) {
+      LOGGER.warn("Can't create MdoReference from value '{}' - it's invalid (skipped)", value, e);
       return MdoReference.EMPTY;
     }
   }

@@ -33,17 +33,17 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v7.1.0
       with:
-        python-version: '3.10'
+        python-version: '3.12'
         architecture: 'x64'
 
     - name: Install dependencies
       run: |
-        pip install --upgrade pip
-        pip install mkdocs mkdocs-material pygments-bsl
+        pip install --only-binary :all: --upgrade pip==26.3.1
+        pip install --only-binary :all: mkdocs==1.6.1 mkdocs-material==9.8.3 pygments-bsl==1.1.0
     
     - name: Dowload latest GitHub Pages
       run: |
-        wget https://github.com/${{ github.repository }}/archive/gh-pages.zip || true
+        curl --proto '=https' --fail -sSL --retry 3 --retry-delay 2 -o gh-pages.zip "https://github.com/${{ github.repository }}/archive/gh-pages.zip" || true
         unzip gh-pages.zip || true
         mkdir tmp-bench
     

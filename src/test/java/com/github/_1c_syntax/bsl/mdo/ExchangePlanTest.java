@@ -61,7 +61,7 @@ class ExchangePlanTest {
       .containsAll(exchangePlan.getModules(), forms, commands);
 
     // --- PredefinedDataOwner ---
-    assertThat(predefinedValues).hasSize(0);
+    assertThat(predefinedValues).isEmpty();
 
     // --- ReferenceObject logic ---
     if (exchangePlan.getName().equals("ПланОбмена1")) {

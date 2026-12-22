@@ -48,6 +48,7 @@ import com.github._1c_syntax.bsl.types.ValueTypeDescription;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -71,20 +72,21 @@ public class Unmarshaller {
   private static final String PREDEFINED_VALUES_FIELD = "predefinedValues";
   private static final String USE_ALWAYS_NODE = "notDefaultUseAlwaysAttributes";
   private static final String USE_ALWAYS_FIELD = "useAlwaysFields";
+  private static final String ELEMENTS_FIELD = "elements";
   private static final String SEGMENTS_NODE = "segments";
 
   private static final Map<String, ClassField> FORM_ELEMENT_REMAPPING
     = Map.ofEntries(
     Map.entry("formCommands", new ClassField(FormCommand.class, "commands")),
     Map.entry("additionalColumns", new ClassField(FormAttributeWrapper.class, "columns")),
-    Map.entry("items", new ClassField(FormElement.class, "elements")),
-    Map.entry("contextMenu", new ClassField(FormContextMenu.class, "elements")),
-    Map.entry("extendedTooltip", new ClassField(FormExtendedTooltip.class, "elements")),
-    Map.entry("autoTable", new ClassField(FormTable.class, "elements")),
-    Map.entry("autoCommandBar", new ClassField(FormGroup.class, "elements")),
-    Map.entry("searchControlAddition", new ClassField(FormAddition.class, "elements")),
-    Map.entry("viewStatusAddition", new ClassField(FormAddition.class, "elements")),
-    Map.entry("searchStringAddition", new ClassField(FormAddition.class, "elements")),
+    Map.entry(ITEMS_NODE, new ClassField(FormElement.class, ELEMENTS_FIELD)),
+    Map.entry("contextMenu", new ClassField(FormContextMenu.class, ELEMENTS_FIELD)),
+    Map.entry("extendedTooltip", new ClassField(FormExtendedTooltip.class, ELEMENTS_FIELD)),
+    Map.entry("autoTable", new ClassField(FormTable.class, ELEMENTS_FIELD)),
+    Map.entry("autoCommandBar", new ClassField(FormGroup.class, ELEMENTS_FIELD)),
+    Map.entry("searchControlAddition", new ClassField(FormAddition.class, ELEMENTS_FIELD)),
+    Map.entry("viewStatusAddition", new ClassField(FormAddition.class, ELEMENTS_FIELD)),
+    Map.entry("searchStringAddition", new ClassField(FormAddition.class, ELEMENTS_FIELD)),
     Map.entry("handlers", new ClassField(FormEventHandler.class, "eventHandlers")),
     // поле ключа строки динамического списка EDT пишет в единственном числе,
     // а полей бывает несколько
@@ -165,46 +167,54 @@ public class Unmarshaller {
   }
 
   private void readNode(String inName, UnmarshallingContext context, AbstractReaderContext readerContext) {
-    Class<?> fieldClass = null;
-    var name = inName;
-    if (readerContext instanceof MDCReaderContext && MDOType.fromValue(name).isPresent()) {
-      var remap = ELEMENT_REMAPPING.get(name);
-      if (remap != null) {
-        fieldClass = remap.clazz;
-        name = remap.field;
-      } else {
-        fieldClass = String.class;
-      }
-    } else if (readerContext instanceof MDReaderContext && STANDARD_ATTRIBUTES_NODE.equals(name)) {
-      fieldClass = StandardAttribute.class;
-      name = "attributes";
-    } else if (readerContext instanceof FormElementReaderContext) {
-      var remap = FORM_ELEMENT_REMAPPING.get(name);
-      if (remap != null) {
-        fieldClass = remap.clazz;
-        name = remap.field;
-      }
-    }
-
-    if (fieldClass == null) {
-      fieldClass = readerContext.fieldType(name);
-    }
-
-    if (fieldClass == null) {
-      var remap = ELEMENT_REMAPPING.get(name);
-      if (remap != null) {
-        fieldClass = remap.clazz;
-        name = remap.field;
-      }
-    }
+    var resolved = resolveField(readerContext, inName);
+    var clazz = resolved.clazz();
 
     Object value;
-    if (fieldClass == null) {
+    if (clazz == null) {
       value = ExtendXStream.readValue(context, String.class);
     } else {
-      value = ExtendXStream.readValue(context, fieldClass);
+      value = ExtendXStream.readValue(context, clazz);
     }
 
+    postProcess(readerContext, resolved.field(), value);
+  }
+
+  /**
+   * Разрешает класс и имя поля по имени узла в контексте чтения
+   *
+   * @param readerContext Контекст чтения
+   * @param inName        Имя узла
+   * @return Класс и имя поля (имя может отличаться от имени узла из-за ремэппинга)
+   */
+  private ClassField resolveField(AbstractReaderContext readerContext, String inName) {
+    var remap = ELEMENT_REMAPPING.get(inName);
+    if (readerContext instanceof MDCReaderContext && MDOType.fromValue(inName).isPresent()) {
+      return remap != null
+        ? new ClassField(remap.clazz, remap.field)
+        : new ClassField(String.class, inName);
+    }
+    if (readerContext instanceof MDReaderContext && STANDARD_ATTRIBUTES_NODE.equals(inName)) {
+      return new ClassField(StandardAttribute.class, "attributes");
+    }
+    if (readerContext instanceof FormElementReaderContext) {
+      var formElementRemap = FORM_ELEMENT_REMAPPING.get(inName);
+      if (formElementRemap != null) {
+        return new ClassField(formElementRemap.clazz, formElementRemap.field);
+      }
+    }
+    var fieldClass = readerContext.fieldType(inName);
+    if (fieldClass == null && remap != null) {
+      return new ClassField(remap.clazz, remap.field);
+    }
+    return new ClassField(fieldClass, inName);
+  }
+
+  /**
+   * Постобработка прочитанного значения: установка имени, типа макета,
+   * дополнительных полей и запись значения в контекст
+   */
+  private void postProcess(AbstractReaderContext readerContext, String name, Object value) {
     if (name.equals(NAME_NODE)) {
       readerContext.setName((String) value);
     }
@@ -242,6 +252,6 @@ public class Unmarshaller {
     }
   }
 
-  private record ClassField(Class<?> clazz, String field) {
+  private record ClassField(@Nullable Class<?> clazz, String field) {
   }
 }

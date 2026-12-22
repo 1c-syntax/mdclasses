@@ -158,27 +158,36 @@ public abstract class AbstractReaderContext {
     if (value != null) {
       TransformationUtils.setValue(builder, methodName, value);
       var key = methodName.toLowerCase(Locale.ROOT);
-      cache.compute(key, (String k, Object existing) -> {
-        if(existing != null && !(existing instanceof List<?>) && !existing.equals(value)) {
-          existing = List.of(existing);
-        }
+      cache.compute(key, (k, existing) -> mergeCached(existing, value));
+    }
+  }
 
-        if (existing instanceof List<?> existingList) {
-          @SuppressWarnings("unchecked")
-          var list = new ArrayList<>((List<Object>) existingList);
-          if (value instanceof List<?> valueList) {
-            list.addAll(valueList);
-          } else {
-            list.add(value);
-          }
-          return list;
-        } else {
-          if (value instanceof List<?>) { // список при добавлении сделаем синхронизируемым
-            return Collections.synchronizedList(new ArrayList<>((List<?>) value));
-          }
-          return value;
-        }
-      });
+  /**
+   * Слияние нового значения с уже существующим в кэше
+   *
+   * @param existing Существующее значение, может отсутствовать
+   * @param value    Новое значение
+   * @return Объединенное значение
+   */
+  private static Object mergeCached(@Nullable Object existing, Object value) {
+    if (existing != null && !(existing instanceof List<?>) && !existing.equals(value)) {
+      existing = List.of(existing);
+    }
+
+    if (existing instanceof List<?> existingList) {
+      @SuppressWarnings("unchecked")
+      var list = new ArrayList<>((List<Object>) existingList);
+      if (value instanceof List<?> valueList) {
+        list.addAll(valueList);
+      } else {
+        list.add(value);
+      }
+      return list;
+    } else {
+      if (value instanceof List<?>) { // список при добавлении сделаем синхронизируемым
+        return Collections.synchronizedList(new ArrayList<>((List<?>) value));
+      }
+      return value;
     }
   }
 

@@ -42,9 +42,10 @@ import java.util.function.Function;
  */
 @Value
 @Slf4j
-public class StdAtrInfo {
+public final class StdAtrInfo {
   private static final ValueTypeDescription STRING_BIG_TYPE = ValueTypeDescription.createString(0);
   private static final ValueTypeDescription NUMBER_TYPE = ValueTypeDescription.createNumber(5);
+  private static final int DEFAULT_DESCRIPTION_LENGTH = 100;
 
   public static final ValueTypeDescription BOOLEAN_TYPE = ValueTypeDescription.create(PrimitiveValueType.BOOLEAN);
   public static final ValueTypeDescription DATETIME_TYPE =
@@ -163,7 +164,7 @@ public class StdAtrInfo {
   }
 
   private static ValueTypeDescription computeDescription(MDReaderContext parentContext) {
-    var descriptionLength = parentContext.getFromCache("descriptionLength", 100);
+    var descriptionLength = parentContext.getFromCache("descriptionLength", DEFAULT_DESCRIPTION_LENGTH);
     return ValueTypeDescription.createString(descriptionLength);
   }
 

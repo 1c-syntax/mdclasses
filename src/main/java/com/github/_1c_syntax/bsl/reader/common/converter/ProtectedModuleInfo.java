@@ -36,7 +36,7 @@ import java.util.Arrays;
 @Getter
 public class ProtectedModuleInfo {
 
-  private static final byte[] PROTECTED_FILE_HEADER = new byte[]{-1, -1, -1, 127};
+  private static final byte[] PROTECTED_FILE_HEADER = {-1, -1, -1, 127};
 
   /**
    * Признак защищенности модуля

@@ -178,7 +178,7 @@ public final class PlatformIndexCalculator {
       if (hierarchical) {
         var ownerHierarchyTail = withTail(ownerTail, hierarchyTail);
         // Правила 21-23
-        appendLengthIndexes(result, catalog, table, sep, ownerHierarchyTail, ref, code, description);
+        appendLengthIndexes(result, catalog, table, sep, ownerHierarchyTail);
 
         // Правила 24-26
         result.addAll(prefixedAttributeIndexes(catalog.getAttributes(), table, sep,
@@ -186,7 +186,7 @@ public final class PlatformIndexCalculator {
       }
     } else if (hierarchical) {
       // Правила 15-17
-      appendLengthIndexes(result, catalog, table, sep, hierarchyTail, ref, code, description);
+      appendLengthIndexes(result, catalog, table, sep, hierarchyTail);
 
       // Правила 18-20
       result.addAll(prefixedAttributeIndexes(catalog.getAttributes(), table, sep,
@@ -534,10 +534,10 @@ public final class PlatformIndexCalculator {
     }
 
     // Правило 4 - измерение с индексированием
-    register.getDimensions().stream()
+    result.addAll(register.getDimensions().stream()
       .filter(dimension -> dimension.getIndexing() == IndexingType.INDEX)
       .map(dimension -> index(table, sep, withTail(List.of(dimension.getMdoReference()), tail)))
-      .forEach(result::add);
+      .toList());
 
     // Правила 5-6 - реквизиты и ресурсы с индексированием
     for (var field : indexedEntryFields(register)) {
@@ -762,8 +762,10 @@ public final class PlatformIndexCalculator {
    * (правила 15-17 и 21-23).
    */
   private static void appendLengthIndexes(List<PlatformIndex> result, Catalog catalog, MdoReference table,
-                                          List<MdoReference> sep, List<MdoReference> tail, MdoReference ref,
-                                          MdoReference code, MdoReference description) {
+                                          List<MdoReference> sep, List<MdoReference> tail) {
+    var ref = stdAttribute(catalog, StdAttributeNames.REF);
+    var code = stdAttribute(catalog, StdAttributeNames.CODE);
+    var description = stdAttribute(catalog, StdAttributeNames.DESCRIPTION);
     if (catalog.getCodeLength() == 0 && catalog.getDescriptionLength() == 0) {
       result.add(index(table, sep, withTail(tail, ref)));
     }
@@ -862,10 +864,10 @@ public final class PlatformIndexCalculator {
   private static void indexedEntryIndexes(Register register, MdoReference table, List<MdoReference> sep,
                                           List<PlatformIndex> result, List<MdoReference> head) {
     var dimRefs = refs(register.getDimensions());
-    indexedEntryFields(register).stream()
+    result.addAll(indexedEntryFields(register).stream()
       .map(field ->
         index(table, sep, Stream.concat(head.stream(), Stream.concat(Stream.of(field), dimRefs.stream())).toList()))
-      .forEach(result::add);
+      .toList());
   }
 
   private static List<MdoReference> indexedEntryFields(Register register) {
@@ -886,9 +888,9 @@ public final class PlatformIndexCalculator {
       register.getDimensions().stream()
         .filter(dimension -> dimension.getIndexing() == IndexingType.INDEX)
         .map(Dimension::getMdoReference)).toList();
-    fields.stream()
+    result.addAll(fields.stream()
       .map(field -> index(table, sep, withTail(List.of(field), tail)))
-      .forEach(result::add);
+      .toList());
   }
 
   private static PlatformIndex recorderLineNumberIndex(Register register, List<MdoReference> sep, boolean clustered) {
