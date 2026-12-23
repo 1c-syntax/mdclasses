@@ -90,6 +90,16 @@ class UpdateReportTest {
   }
 
   @Test
+  void mergedViewReplacedMakesReportNonEmpty() {
+    var report = UpdateReport.ofMergedViewReplaced(List.of(), List.of());
+
+    // сигнал полной инвалидации кэшей объединённого представления
+    // не должен теряться за пустотой изменений и ошибок
+    assertThat(report.isEmpty()).isFalse();
+    assertThat(report.isMergedViewReplaced()).isTrue();
+  }
+
+  @Test
   void listsAreImmutable() {
     var report = UpdateReport.of(
       List.of(new UpdateReport.Change(

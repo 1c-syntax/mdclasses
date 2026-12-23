@@ -56,10 +56,13 @@ public class UpdateReport {
   boolean mergedViewReplaced;
 
   /**
-   * @return {@code true}, если отчёт полностью пуст: без изменений и без ошибок
+   * @return {@code true}, если отчёт полностью пуст: без изменений, без ошибок
+   * и без замены объединённого представления. Признак замены — сигнал полной
+   * инвалидации кэшей потребителя: он не должен считаться пустотой, иначе
+   * вызывающая сторона, пропускающая пустые отчёты, потеряет сигнал
    */
   public boolean isEmpty() {
-    return changes.isEmpty() && errors.isEmpty();
+    return changes.isEmpty() && errors.isEmpty() && !mergedViewReplaced;
   }
 
   /**
