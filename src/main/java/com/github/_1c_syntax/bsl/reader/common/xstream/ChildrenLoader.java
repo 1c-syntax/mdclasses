@@ -22,9 +22,13 @@
 package com.github._1c_syntax.bsl.reader.common.xstream;
 
 import com.thoughtworks.xstream.XStream;
+import com.thoughtworks.xstream.io.StreamException;
 import com.thoughtworks.xstream.io.xml.StaxDriver;
 import com.thoughtworks.xstream.security.WildcardTypePermission;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
@@ -56,12 +60,18 @@ public class ChildrenLoader<T> {
 
   /**
    * Читает файл конфигурации. Битый файл пробрасывает исключение:
-   * обновление прерывается, модель остаётся нетронутой.
+   * обновление прерывается, модель остаётся нетронутой. Поток закрывается
+   * независимо от результата разбора: открытый дескриптор блокирует
+   * удаление файла на Windows.
    *
    * @param configurationFile путь к файлу конфигурации
    * @return объект, построенный конвертером
    */
   public T load(Path configurationFile) {
-    return mappingClass.cast(xStream.fromXML(configurationFile.toFile()));
+    try (InputStream stream = Files.newInputStream(configurationFile)) {
+      return mappingClass.cast(xStream.fromXML(stream));
+    } catch (IOException e) {
+      throw new StreamException(e);
+    }
   }
 }
