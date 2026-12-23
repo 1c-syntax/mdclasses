@@ -23,6 +23,7 @@ package com.github._1c_syntax.bsl.mdclasses;
 
 import com.github._1c_syntax.bsl.reader.MDMerger;
 import com.github._1c_syntax.bsl.reader.MDOReader;
+import com.github._1c_syntax.bsl.reader.SourcePaths;
 import com.github._1c_syntax.bsl.types.MDOType;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import lombok.experimental.UtilityClass;
@@ -51,7 +52,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class MDClasses {
 
-  private static final Pattern SEARCH_CONFIGURATION = Pattern.compile("Configuration\\.(xml|mdo)$");
+  static final Pattern SEARCH_CONFIGURATION = Pattern.compile("Configuration\\.(xml|mdo)$");
   private static final Pattern SEARCH_EX_RES =
     Pattern.compile("[a-zA-Zа-яА-Я0-9_ёЁ]+?(?<!Configuration)\\.(xml|mdo)$");
 
@@ -91,7 +92,9 @@ public class MDClasses {
    * @return Конфигурация или расширение
    */
   public MDClass createConfiguration(Path path, MDCReadSettings readSettings) {
-    return MDOReader.readConfiguration(path, readSettings);
+    var result = MDOReader.readConfiguration(path, readSettings);
+    captureSourceState(path, result, readSettings);
+    return result;
   }
 
   /**
@@ -101,7 +104,9 @@ public class MDClasses {
    * @return Конфигурация или расширение
    */
   public MDClass createExternalSource(Path mdoPath) {
-    return MDOReader.readExternalSource(mdoPath);
+    var result = MDOReader.readExternalSource(mdoPath);
+    captureSourceState(mdoPath, result, MDCReadSettings.SKIP_SUPPORT);
+    return result;
   }
 
   /**
@@ -144,10 +149,14 @@ public class MDClasses {
       if (mdcs.size() == 1) {
         var mdc = mdcs.getFirst();
         if (mdc instanceof Configuration cf) {
-          return buildSolution(cf, Collections.emptyList());
+          var solution = buildSolution(cf, Collections.emptyList());
+          captureSolutionSourceState(solution, sourcePath, readSettings);
+          return solution;
         }
         if (mdc instanceof ConfigurationExtension ext) {
-          return buildSolution(Configuration.EMPTY, List.of(ext));
+          var solution = buildSolution(Configuration.EMPTY, List.of(ext));
+          captureSolutionSourceState(solution, sourcePath, readSettings);
+          return solution;
         }
 
         // заглушка, если получилось что-то странное
@@ -168,7 +177,9 @@ public class MDClasses {
 
       // что-то странное прочли
       if (!base.isEmpty() || !extensions.isEmpty()) {
-        return buildSolution(base, extensions);
+        var solution = buildSolution(base, extensions);
+        captureSolutionSourceState(solution, sourcePath, readSettings);
+        return solution;
       }
     }
 
@@ -207,7 +218,11 @@ public class MDClasses {
    */
   public List<MDClass> createExternalSources(Path sourcePath, MDCReadSettings readSettings) {
     return findFiles(sourcePath, SEARCH_EX_RES).parallelStream()
-      .map(mdoPath -> MDOReader.readExternalSource(mdoPath, readSettings))
+      .map(mdoPath -> {
+        var result = MDOReader.readExternalSource(mdoPath, readSettings);
+        captureSourceState(mdoPath, result, readSettings);
+        return result;
+      })
       .toList();
   }
 
@@ -234,7 +249,68 @@ public class MDClasses {
     return result;
   }
 
-  private List<Path> findFiles(Path sourcePath, Pattern pattern) {
+  /**
+   * Фиксирует в контейнере состояние дерева исходников при чтении (маркеры
+   * файлов mtime+size): {@code update()} сверяет с ними свежий обход и находит
+   * изменённые файлы. Пустышки (EMPTY) пропускаются — они разделяемые, изменение
+   * запрещено; ошибка обхода логируется и чтение контейнера не ломает.
+   */
+  private void captureSourceState(Path path, MDClass result, MDCReadSettings readSettings) {
+    if (path == null) {
+      return;
+    }
+    // Пустышки (EMPTY) пропускаем — не изменяем
+    if (result == Configuration.EMPTY || result == ExternalReport.EMPTY) {
+      return;
+    }
+    // корень выводится так же, как у ридера: маркеры покрывают тот же набор файлов
+    var root = SourcePaths.sourceRoot(path);
+    if (root == null) {
+      return;
+    }
+    SourceState state;
+    try {
+      state = SourceState.capture(root, readSettings);
+    } catch (UncheckedIOException e) {
+      // битый файл / ошибка ввода-вывода не должны ломать чтение контейнера:
+      // контейнер возвращается как прочитанный, маркеры просто не фиксируются
+      LOGGER.warn("Не удалось зафиксировать метаданные чтения исходников: {}", root, e);
+      return;
+    }
+    if (result instanceof Configuration configuration) {
+      configuration.setSourceState(state);
+    } else if (result instanceof ConfigurationExtension extension) {
+      extension.setSourceState(state);
+    } else if (result instanceof ExternalReport report) {
+      report.setSourceState(state);
+    } else if (result instanceof ExternalDataProcessor processor) {
+      processor.setSourceState(state);
+    }
+  }
+
+  /**
+   * Фиксирует состояние дерева исходников всего решения при чтении (маркеры
+   * файлов mtime+size): {@code update()} сверяет с ними свежий обход и находит
+   * изменённые файлы. Пустышку (EMPTY) пропускаем — изменение запрещено;
+   * ошибка обхода логируется и чтение решения не ломает.
+   */
+  private void captureSolutionSourceState(Solution solution, Path sourcePath, MDCReadSettings readSettings) {
+    if (solution == Solution.EMPTY) {
+      return;
+    }
+    SourceState state;
+    try {
+      state = SourceState.capture(sourcePath, readSettings);
+    } catch (UncheckedIOException e) {
+      // ошибка обхода / ввода-вывода не должна ломать чтение решения:
+      // решение возвращается как прочитанное, маркеры просто не фиксируются
+      LOGGER.warn("Не удалось зафиксировать метаданные чтения исходников решения: {}", sourcePath, e);
+      return;
+    }
+    solution.setSourceState(state);
+  }
+
+  List<Path> findFiles(Path sourcePath, Pattern pattern) {
     var excludeFolders = mdoTypeGroupNames();
     excludeFolders.add("Ext");
     List<Path> listPath = new ArrayList<>();

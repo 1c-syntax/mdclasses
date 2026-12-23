@@ -25,6 +25,7 @@ import com.github._1c_syntax.bsl.mdclasses.Configuration;
 import com.github._1c_syntax.bsl.mdclasses.ConfigurationExtension;
 import com.github._1c_syntax.bsl.mdclasses.MDCReadSettings;
 import com.github._1c_syntax.bsl.mdclasses.MDClasses;
+import com.github._1c_syntax.bsl.mdo.Catalog;
 import com.github._1c_syntax.bsl.mdo.CommonForm;
 import com.github._1c_syntax.bsl.mdo.MD;
 import com.github._1c_syntax.bsl.mdo.Module;
@@ -45,13 +46,18 @@ import com.github._1c_syntax.bsl.mdo.storage.form.FormUnknown;
 import com.github._1c_syntax.bsl.mdo.support.UsePurposes;
 import com.github._1c_syntax.bsl.test_utils.Fixtures;
 import com.github._1c_syntax.bsl.test_utils.assertions.Assertions;
+import com.github._1c_syntax.bsl.types.MDOType;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import com.github._1c_syntax.bsl.types.ModuleType;
+import org.apache.commons.io.file.PathUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.aggregator.ArgumentsAccessor;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -317,6 +323,87 @@ class MDMergerMergeTest {
       .extracting(Module::getUri)
       .containsExactly(baseUri)
       .doesNotContain(extUri);
+  }
+
+  /**
+   * Защита «обнови расширение → переслей»: MDMerger.merge строит результат через
+   * cf.toBuilder(); кэш-поля Configuration (final с инициализаторами, без
+   * @Builder.Default) в билдер не попадают — у результата слияния кэши всегда
+   * свежие по construction. Тест фиксирует: после ext.update() результат слияния
+   * и его производные кэши согласованы со свежими данными расширения.
+   */
+  @ParameterizedTest
+  @CsvSource(
+    {
+      "false, mdclasses, mdclasses_ext",
+      "true, mdclasses, mdclasses_ext"
+    }
+  )
+  void testMergeAfterExtensionUpdateUsesFreshData(ArgumentsAccessor argumentsAccessor,
+                                                  @TempDir Path tempDir) throws IOException {
+    var isEDT = argumentsAccessor.getBoolean(0);
+    var basePack = argumentsAccessor.getString(1);
+    var extPack = argumentsAccessor.getString(2);
+
+    // Копии фикстур в @TempDir — мутации ФС только на копиях
+    var baseRoot = tempDir.resolve("base");
+    var extRoot = tempDir.resolve("ext");
+    PathUtils.copyDirectory(basePath(isEDT, basePack), baseRoot);
+    PathUtils.copyDirectory(basePath(isEDT, extPack), extRoot);
+
+    var settings = MDCReadSettings.DEFAULT;
+    var base = (Configuration) MDClasses.createConfigurations(baseRoot, settings).stream()
+      .filter(Configuration.class::isInstance)
+      .findFirst().orElseThrow();
+    var ext = (ConfigurationExtension) MDClasses.createConfigurations(extRoot, settings).stream()
+      .filter(ConfigurationExtension.class::isInstance)
+      .findFirst().orElseThrow();
+
+    // Справочник2 добавляется расширением — его изменение детерминированно видно в слиянии.
+    // Мутация меняет размер файла (25 → 125): маркер SourceState (mtime+size) расходится
+    // гарантированно, даже если ФС не успела зафиксировать новый mtime в тот же тик
+    var extCatalog2Before = ext.findCatalog(catalog -> "Справочник2".equals(catalog.getName())).orElseThrow();
+    assertThat(extCatalog2Before.getDescriptionLength()).isEqualTo(25);
+
+    var objectFile = isEDT
+      ? extRoot.resolve("src").resolve("Catalogs").resolve("Справочник2").resolve("Справочник2.mdo")
+      : extRoot.resolve("src").resolve("cf").resolve("Catalogs").resolve("Справочник2.xml");
+    Files.writeString(objectFile, Files.readString(objectFile)
+      .replace("<DescriptionLength>25</DescriptionLength>", "<DescriptionLength>125</DescriptionLength>")
+      .replace("<descriptionLength>25</descriptionLength>", "<descriptionLength>125</descriptionLength>"));
+
+    // Обновление расширения: отчёт не пуст (есть RELOADED), данные перечитаны.
+    // Kind в отчёте недоступен из пакета reader (UpdateReport.Change — package-private),
+    // поэтому свежесть данных проверяется напрямую ниже
+    var report = ext.update();
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).as("Изменение файла объекта зафиксировано в отчёте").isNotEmpty();
+
+    var extCatalog2 = ext.findCatalog(catalog -> "Справочник2".equals(catalog.getName())).orElseThrow();
+    assertThat(extCatalog2).isNotSameAs(extCatalog2Before);
+    assertThat(extCatalog2.getDescriptionLength()).isEqualTo(125);
+
+    // Слияние после обновления расширения
+    var merged = MDMerger.merge(base, ext);
+
+    // типизированный список результата содержит свежее значение объекта расширения
+    var mergedCatalog2 = merged.findCatalog(catalog -> "Справочник2".equals(catalog.getName())).orElseThrow();
+    assertThat(mergedCatalog2.getDescriptionLength()).isEqualTo(125);
+
+    // Кэши результата свежие: согласованы с изменением, а не унаследованы от источников
+    var catalog2Ref = MdoReference.create(MDOType.CATALOG, "Справочник2");
+    var foundByRef = merged.findChild(catalog2Ref).orElseThrow();
+    assertThat(foundByRef)
+      .as("Поиск по ссылке через кэш детей отдаёт свежий объект расширения")
+      .isSameAs(mergedCatalog2);
+    assertThat(((Catalog) foundByRef).getDescriptionLength()).isEqualTo(125);
+
+    var plainCatalog2 = merged.getPlainChildren().stream()
+      .filter(child -> catalog2Ref.equals(child.getMdoReference()))
+      .findFirst().orElseThrow();
+    assertThat(plainCatalog2)
+      .as("Плоский список дочерних объектов содержит тот же свежий объект расширения")
+      .isSameAs(mergedCatalog2);
   }
 
   @Test

@@ -22,15 +22,29 @@
 package com.github._1c_syntax.bsl.mdclasses;
 
 import com.github._1c_syntax.bsl.mdo.support.RoleRight;
+import com.github._1c_syntax.bsl.reader.MDMerger;
 import com.github._1c_syntax.bsl.types.MdoReference;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Value;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import lombok.experimental.Delegate;
 import org.jspecify.annotations.Nullable;
 
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Представляет результат разрешения конфигурации — результат слияния основной конфигурации
@@ -40,40 +54,53 @@ import java.util.Map;
  * основным входным классом для потребителей, которым требуется конфигурация с поддержкой расширений.
  *
  */
-@Value
+@Getter
+@Setter(AccessLevel.PACKAGE)
 @Builder
-public class Solution implements CF {
+@ToString
+@EqualsAndHashCode
+@AllArgsConstructor(access = AccessLevel.PACKAGE)
+public final class Solution implements CF {
 
   /**
    * Пустое решение (нет объектов метаданных, нет расширений)
    */
   public static final Solution EMPTY = new Solution(
-    Configuration.EMPTY, Configuration.EMPTY, Collections.emptyList(), Collections.emptyMap());
+    Configuration.EMPTY, Configuration.EMPTY, Collections.emptyList(), Collections.emptyMap(), null);
 
   /**
    * Объединенная конфигурация — результат слияния основной конфигурации со всеми расширениями
    */
   @Delegate
-  Configuration mergedConfiguration;
+  private Configuration mergedConfiguration;
 
   /**
    * Оригинальная конфигурация без расширений
    */
   @Builder.Default
-  Configuration baseConfiguration = Configuration.EMPTY;
+  private Configuration baseConfiguration = Configuration.EMPTY;
 
   /**
    * Список расширений, примененных к базовой конфигурации
    */
   @Builder.Default
-  List<ConfigurationExtension> extensions = Collections.emptyList();
+  private List<ConfigurationExtension> extensions = Collections.emptyList();
 
   /**
    * Хранит, какой конфигурации или расширению принадлежит объект и какими расширениями
    * был изменен.
    */
   @Builder.Default
-  Map<MdoReference, ObjectProvenance> provenance = Collections.emptyMap();
+  private Map<MdoReference, ObjectProvenance> provenance = Collections.emptyMap();
+
+  /**
+   * Метаданные чтения: маркеры файлов и маппинг «файл → объект-владелец».
+   * Не данные модели — из сериализации исключено.
+   */
+  @Getter(AccessLevel.PACKAGE)
+  @EqualsAndHashCode.Exclude
+  @ToString.Exclude
+  private SourceState sourceState;
 
   /**
    * Возвращает принадлежность для заданной ссылки на объект метаданных.
@@ -156,6 +183,367 @@ public class Solution implements CF {
    */
   public boolean contains(MdoReference ref) {
     return getOwnerByRef(ref) != null;
+  }
+
+  /**
+   * Обновляет решение по сверке маркеров (mtime+size) всех файлов с состоянием,
+   * зафиксированным при чтении: изменённые контейнеры обновляются, затем решение
+   * сливается заново. Изменения состава (новое / исчезнувшее расширения) отражаются
+   * в отчёте.
+   * <p>
+   * Обновление выполняется на месте: идентичность сохраняется, потокобезопасность
+   * не гарантируется; {@link #EMPTY} — пустышка: для него возвращается отчёт
+   * с ошибкой без мутаций. После обновления прежний результат слияния
+   * становится недостижимым — делегирующие методы читают новый.
+   * <p>
+   * Исключение при чтении исходников контейнера (битый файл, ошибка ввода-вывода)
+   * уходит вверх без записи в отчёт: контейнеры, обновлённые до исключения, уже
+   * свежи, а поля решения (слияние, состав, маркеры) не подменены — после
+   * устранения причины исходников обновление следует повторить.
+   *
+   * @return агрегированный отчёт об изменениях и ошибках
+   */
+  @Override
+  public UpdateReport update() {
+    return doUpdate(null);
+  }
+
+  /**
+   * Обновляет решение по списку изменённых файлов исходников: пути группируются
+   * по корням контейнеров, изменённые контейнеры обновляются, затем решение
+   * сливается заново. Путь вне корня решения даёт ошибку в отчёте; путь вне корней
+   * контейнеров контейнерам не маршрутизируется (состав в любом случае
+   * перечитывается).
+   * <p>
+   * Остальное — как у {@link #update()}.
+   *
+   * @param changedFiles список изменённых файлов исходников
+   * @return агрегированный отчёт об изменениях и ошибках
+   */
+  @Override
+  public UpdateReport update(Collection<Path> changedFiles) {
+    return doUpdate(changedFiles);
+  }
+
+  /**
+   * Принудительно обновляет всё решение в обход детекта по маркерам: все контейнеры
+   * перечитывают всё своё дерево исходников, затем состав перечитывается и результат
+   * сливается заново. Страховка от ложного пропуска маркера mtime+size.
+   * <p>
+   * Идентичность сохраняется, потокобезопасность не гарантируется; {@link #EMPTY} —
+   * пустышка: для него возвращается отчёт с ошибкой без мутаций. После возврата
+   * метода прежний результат слияния становится недостижимым. Метод объявлен явно,
+   * чтобы перекрыть делегирование {@code @Delegate} от {@code mergedConfiguration}.
+   * <p>
+   * Исключение при чтении исходников контейнера уходит вверх без записи в отчёт:
+   * контейнеры, обновлённые до исключения, уже свежи, а поля решения не подменены —
+   * после устранения причины исходников обновление следует повторить.
+   *
+   * @return агрегированный отчёт об изменениях и ошибках
+   */
+  @Override
+  public UpdateReport forceUpdate() {
+    return doForceUpdate();
+  }
+
+  /**
+   * Конвейер обновления (общий для обеих сигнатур {@code update}).
+   *
+   * @param changedFiles явный список изменённых файлов; {@code null} — детект по маркерам
+   * @return агрегированный отчёт
+   */
+  private UpdateReport doUpdate(@Nullable Collection<Path> changedFiles) {
+    // Пустышка (EMPTY) или решение не читалось с диска (нет SourceState):
+    // отчёт с ошибкой без мутаций
+    if (this == EMPTY || sourceState == null) {
+      return UpdateReport.of(List.of(), List.of(new UpdateReport.Error(
+        null, null,
+        "Решение не читалось с диска (SourceState отсутствует) — обновление невозможно")));
+    }
+
+    var errors = new ArrayList<UpdateReport.Error>();
+
+    // 1. Перечитывание состава расширений: новые и исчезнувшие подпроекты
+    var composition = reReadExtensions(errors);
+
+    // 2. Детект и группировка изменённых путей по корням контейнеров
+    var grouped = groupChangedFiles(changedFiles, composition, errors);
+
+    if (grouped.isEmpty() && composition.changes().isEmpty()) {
+      // Ничего не изменилось: пустой отчёт, модель не мутируется (подмены полей нет)
+      return UpdateReport.of(List.of(), List.copyOf(errors));
+    }
+
+    // 3. Обновление изменившихся контейнеров (конвейер Configuration/ConfigurationExtension)
+    var changes = new ArrayList<UpdateReport.Change>();
+    for (var entry : grouped.entrySet()) {
+      var containerReport = entry.getKey() instanceof Configuration configuration
+        ? configuration.update(entry.getValue())
+        : ((ConfigurationExtension) entry.getKey()).update(entry.getValue());
+      changes.addAll(containerReport.getChanges());
+      errors.addAll(containerReport.getErrors());
+    }
+
+    // 4–6. Финальный шаг: слияние, атомарная подмена полей, маркеры решения
+    return mergeReplaceAndRefreshMarkers(changes, composition, errors);
+  }
+
+  /**
+   * Конвейер принудительного обновления: защитная проверка → перечитывание состава →
+   * {@code forceUpdate()} всех контейнеров → финальный шаг (слияние,
+   * подмена полей, маркеры).
+   *
+   * @return агрегированный отчёт
+   */
+  private UpdateReport doForceUpdate() {
+    // Пустышка (EMPTY) или решение не читалось с диска (нет SourceState):
+    // отчёт с ошибкой без мутаций
+    if (this == EMPTY || sourceState == null) {
+      return UpdateReport.of(List.of(), List.of(new UpdateReport.Error(
+        null, null,
+        "Решение не читалось с диска (SourceState отсутствует) — обновление невозможно")));
+    }
+
+    var errors = new ArrayList<UpdateReport.Error>();
+
+    // 1. Перечитывание состава расширений — ПЕРЕД обновлениями контейнеров:
+    // новые подпроекты дописываются в конец, исчезнувшие — удаляются
+    var composition = reReadExtensions(errors);
+
+    // 2. Принудительное обновление всех контейнеров: каждый перечитывает всё
+    // своё дерево в обход маркеров. Базовая конфигурация — если присутствует
+    // и её файл конфигурации не исчез: исчезнувший контейнер обновлению не подлежит
+    var changes = new ArrayList<UpdateReport.Change>();
+    if (!composition.baseSkipped() && baseConfiguration != Configuration.EMPTY) {
+      var containerReport = baseConfiguration.forceUpdate();
+      changes.addAll(containerReport.getChanges());
+      errors.addAll(containerReport.getErrors());
+    }
+    for (var ext : composition.extensions()) {
+      var containerReport = ext.forceUpdate();
+      changes.addAll(containerReport.getChanges());
+      errors.addAll(containerReport.getErrors());
+    }
+
+    // 3. Финальный шаг: слияние, атомарная подмена полей, маркеры решения
+    return mergeReplaceAndRefreshMarkers(changes, composition, errors);
+  }
+
+  /**
+   * Финальный шаг конвейера обновления: слияние со свежими данными контейнеров →
+   * атомарная подмена полей {@code mergedConfiguration}, {@code extensions},
+   * {@code provenance} (все значения готовы до присваивания) → перезапись
+   * маркеров SourceState уровня решения.
+   *
+   * @param changes     список изменений отчёта (дополняется изменениями состава
+   *                    последними — после изменений контейнеров)
+   * @param composition результат перечитывания состава
+   * @param errors      список ошибок отчёта (дополняется ошибкой перезаписи маркеров)
+   * @return агрегированный отчёт
+   */
+  private UpdateReport mergeReplaceAndRefreshMarkers(
+    List<UpdateReport.Change> changes,
+    CompositionResult composition,
+    List<UpdateReport.Error> errors
+  ) {
+    // Слияние со свежими данными контейнеров
+    var mergeResult = MDMerger.mergeAll(baseConfiguration, composition.extensions());
+
+    // Атомарная подмена полей: все значения готовы до присваивания
+    setMergedConfiguration(mergeResult.configuration());
+    setExtensions(List.copyOf(composition.extensions()));
+    setProvenance(mergeResult.provenance());
+
+    // Перезапись маркеров SourceState уровня решения
+    try {
+      setSourceState(SourceState.capture(sourceState.getRoot(), sourceState.getReadSettings()));
+    } catch (UncheckedIOException e) {
+      errors.add(new UpdateReport.Error(null, null,
+        "Не удалось перезаписать маркеры исходников решения: " + sourceState.getRoot()));
+    }
+
+    // Изменения состава добавляются последними (после изменений контейнеров)
+    changes.addAll(composition.changes());
+    return UpdateReport.of(changes, List.copyOf(errors));
+  }
+
+  /**
+   * Перечитывание состава расширений: поиск файлов конфигурации под корнем решения
+   * и сравнение с известными контейнерами. Новые подпроекты читаются и дописываются
+   * в конец списка расширений; исчезнувшие — удаляются. Базовая конфигурация подстановке
+   * не подлежит: её аномалии дают ошибку в отчёте.
+   *
+   * @param errors список ошибок, заполняемый методом
+   * @return результат перечитывания состава
+   */
+  private CompositionResult reReadExtensions(List<UpdateReport.Error> errors) {
+    var compositionFiles = MDClasses.findFiles(sourceState.getRoot(), MDClasses.SEARCH_CONFIGURATION);
+    var found = new HashSet<>(compositionFiles);
+
+    // Известные файлы конфигурации контейнеров решения
+    var knownByConfigFile = new LinkedHashMap<Path, CF>();
+    if (baseConfiguration != Configuration.EMPTY) {
+      var baseRoot = containerRoot(baseConfiguration);
+      if (baseRoot != null) {
+        knownByConfigFile.put(CompositionReader.of(baseRoot).getConfigurationFilePath(), baseConfiguration);
+      }
+    }
+    for (var ext : extensions) {
+      var extRoot = containerRoot(ext);
+      if (extRoot != null) {
+        knownByConfigFile.put(CompositionReader.of(extRoot).getConfigurationFilePath(), ext);
+      }
+    }
+
+    var freshExtensions = new ArrayList<>(extensions);
+    var compositionChanges = new ArrayList<UpdateReport.Change>();
+    var baseSkipped = false;
+
+    // Исчезнувшие подпроекты: известный файл конфигурации не найден при перечитывании
+    for (var entry : knownByConfigFile.entrySet()) {
+      if (found.contains(entry.getKey())) {
+        continue;
+      }
+      if (entry.getValue() == baseConfiguration) {
+        baseSkipped = true;
+        errors.add(new UpdateReport.Error(entry.getKey(), null,
+          "Файл конфигурации базовой конфигурации исчез — базовая конфигурация подстановке не подлежит"));
+      } else if (entry.getValue() instanceof ConfigurationExtension removedExt) {
+        freshExtensions.remove(removedExt);
+        compositionChanges.add(new UpdateReport.Change(
+          removedExt.getMdoReference(), UpdateReport.Kind.DELETED));
+      }
+    }
+
+    // Новые подпроекты: файлы конфигурации, отсутствующие в известном составе
+    for (var configFile : compositionFiles) {
+      if (knownByConfigFile.containsKey(configFile)) {
+        continue;
+      }
+      MDClass fresh;
+      try {
+        fresh = MDClasses.createConfiguration(configFile, sourceState.getReadSettings());
+      } catch (RuntimeException e) {
+        // Битый файл или ошибка чтения: контейнер пропускается, ошибка попадает в отчёт
+        errors.add(new UpdateReport.Error(configFile, null,
+          "Не удалось прочитать новый контейнер: " + configFile));
+        continue;
+      }
+      if (fresh instanceof ConfigurationExtension freshExt) {
+        // Новое расширение дописывается в конец списка — при слиянии применяется последним
+        freshExtensions.add(freshExt);
+        compositionChanges.add(new UpdateReport.Change(
+          freshExt.getMdoReference(), UpdateReport.Kind.CREATED));
+      } else {
+        // Новый контейнер базовой конфигурации: базовая конфигурация подстановке не подлежит
+        errors.add(new UpdateReport.Error(configFile, null,
+          "Новый контейнер базовой конфигурации — подмена базовой конфигурации решения не поддерживается"));
+      }
+    }
+
+    return new CompositionResult(freshExtensions, compositionChanges, baseSkipped);
+  }
+
+  /**
+   * Детект изменённых файлов и группировка по корням контейнеров: изменённые
+   * файлы распределяются по контейнерам-владельцам (базовая конфигурация
+   * и расширения свежего состава). Исчезнувшие контейнеры и только что
+   * прочитанные подпроекты кандидатами не являются.
+   *
+   * @param changedFiles явный список изменённых файлов или {@code null} — детект по маркерам
+   * @param composition  результат перечитывания состава
+   * @param errors       список ошибок, заполняемый методом
+   * @return контейнер → список путей под его корнем (порядок: база, затем расширения по списку)
+   */
+  private Map<CF, List<Path>> groupChangedFiles(
+    @Nullable Collection<Path> changedFiles,
+    CompositionResult composition,
+    List<UpdateReport.Error> errors
+  ) {
+    var root = sourceState.getRoot();
+    var changed = new LinkedHashSet<Path>();
+    if (changedFiles == null) {
+      for (var file : sourceState.getMarkers().keySet()) {
+        if (!sourceState.isCurrent(file)) {
+          changed.add(file);
+        }
+      }
+    } else {
+      for (var path : changedFiles) {
+        var normalized = path.toAbsolutePath().normalize();
+        if (!normalized.startsWith(root)) {
+          errors.add(new UpdateReport.Error(path, null, "Путь вне корня решения: " + path));
+          continue;
+        }
+        changed.add(normalized);
+      }
+    }
+    if (changed.isEmpty()) {
+      return Map.of();
+    }
+
+    var grouped = new LinkedHashMap<CF, List<Path>>();
+    if (!composition.baseSkipped() && baseConfiguration != Configuration.EMPTY) {
+      var baseRoot = containerRoot(baseConfiguration);
+      if (baseRoot != null) {
+        addRoutedPaths(grouped, baseConfiguration, baseRoot, changed);
+      }
+    }
+    for (var ext : composition.extensions()) {
+      var extRoot = containerRoot(ext);
+      if (extRoot != null) {
+        addRoutedPaths(grouped, ext, extRoot, changed);
+      }
+    }
+    return grouped;
+  }
+
+  /**
+   * Добавляет в группировку пути, лежащие под корнем контейнера
+   */
+  private static void addRoutedPaths(
+    Map<CF, List<Path>> grouped,
+    CF container,
+    Path root,
+    Set<Path> changed
+  ) {
+    var paths = changed.stream().filter(file -> file.startsWith(root)).toList();
+    if (!paths.isEmpty()) {
+      grouped.put(container, paths);
+    }
+  }
+
+  /**
+   * Корень дерева исходников контейнера из его SourceState; {@code null} —
+   * метаданные чтения не фиксировались
+   */
+  @Nullable
+  private static Path containerRoot(MDClass container) {
+    SourceState state;
+    if (container instanceof Configuration configuration) {
+      state = configuration.getSourceState();
+    } else if (container instanceof ConfigurationExtension extension) {
+      state = extension.getSourceState();
+    } else {
+      state = null;
+    }
+    return state != null ? state.getRoot() : null;
+  }
+
+  /**
+   * Результат перечитывания состава расширений.
+   *
+   * @param extensions свежий список расширений (с применёнными добавлением и удалением)
+   * @param changes    изменения состава: {@code CREATED} для новых расширений,
+   *                   {@code DELETED} для исчезнувших (MdoReference самого расширения)
+   * @param baseSkipped нужно ли исключить базовый контейнер из обновления
+   *                   (его файл конфигурации исчез)
+   */
+  private record CompositionResult(
+    List<ConfigurationExtension> extensions,
+    List<UpdateReport.Change> changes,
+    boolean baseSkipped
+  ) {
   }
 
   /**

@@ -50,7 +50,10 @@ public class JsonAssert extends AbstractAssert<JsonAssert, String> {
 
     JSONCompareResult result;
     try {
-      result = JSONCompare.compareJSON(actual, fixture, JSONCompareMode.LENIENT);
+      // В jsonassert 2.x порядок аргументов compareJSON — (expected, actual):
+      // первой передаётся эталон (фикстура), второй — сравниваемая строка.
+      // LENIENT допускает лишние поля в actual (как и в jsonassert 1.5.x).
+      result = JSONCompare.compareJSON(fixture, actual, JSONCompareMode.LENIENT);
     } catch (JSONException e) {
       failWithMessage(e.getMessage());
       return this;

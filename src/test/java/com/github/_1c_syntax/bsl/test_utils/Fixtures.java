@@ -291,10 +291,13 @@ public class Fixtures {
             xstream.omitField(clazz, "configurationSource");
             xstream.omitField(clazz, "configurationExtensionCompatibilityMode");
             xstream.omitField(clazz, "defaultFormMap");
+            // Метаданные чтения контейнера (поле package-private, публичного геттера нет)
+            xstream.omitField(clazz, "sourceState");
           }
 
           if (ExternalSource.class.isAssignableFrom(clazz)) {
             xstream.omitField(clazz, "configurationSource");
+            xstream.omitField(clazz, "sourceState");
           }
 
           if (ChildrenOwner.class.isAssignableFrom(clazz)) {
