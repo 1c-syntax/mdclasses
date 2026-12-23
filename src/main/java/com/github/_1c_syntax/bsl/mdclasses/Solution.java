@@ -23,6 +23,8 @@ package com.github._1c_syntax.bsl.mdclasses;
 
 import com.github._1c_syntax.bsl.mdo.support.RoleRight;
 import com.github._1c_syntax.bsl.reader.MDMerger;
+import com.github._1c_syntax.bsl.reader.MDOReader;
+import com.github._1c_syntax.bsl.reader.SourcePaths;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -434,20 +436,31 @@ public final class Solution implements CF {
     var compositionFiles = tracked.files();
     var found = new HashSet<>(compositionFiles);
 
-    // Известные файлы конфигурации контейнеров решения
+    // Известные файлы конфигурации контейнеров решения: путь вычисляется по
+    // формату, зафиксированному при чтении (SourceState), а не live-детектом
+    // по наличию файлов на диске. Чужой файл другого формата в корне
+    // контейнера (например, Configuration.xml в корне EDT-расширения:
+    // live-детект отдаёт предпочтение Конфигуратору) не должен смещать
+    // известный путь — иначе файл конфигурации контейнера становится
+    // «новым подпроектом» и контейнер плодится (дубль + CREATED)
     var knownByConfigFile = new LinkedHashMap<Path, CF>();
+    var knownByRoot = new LinkedHashMap<Path, CF>();
     if (baseConfiguration != Configuration.EMPTY) {
       var baseState = containerState(baseConfiguration);
       if (baseState != null) {
         knownByConfigFile.put(
-          CompositionReader.of(baseState.getRoot()).getConfigurationFilePath(), baseConfiguration);
+          SourcePaths.configurationFilePath(baseState.getConfigurationSource(), baseState.getRoot()),
+          baseConfiguration);
+        knownByRoot.put(baseState.getRoot(), baseConfiguration);
       }
     }
     for (var ext : extensions) {
       var extState = containerState(ext);
       if (extState != null) {
         knownByConfigFile.put(
-          CompositionReader.of(extState.getRoot()).getConfigurationFilePath(), ext);
+          SourcePaths.configurationFilePath(extState.getConfigurationSource(), extState.getRoot()),
+          ext);
+        knownByRoot.put(extState.getRoot(), ext);
       }
     }
 
@@ -479,6 +492,25 @@ public final class Solution implements CF {
     for (var configFile : compositionFiles) {
       if (knownByConfigFile.containsKey(configFile)) {
         continue;
+      }
+      // Кандидат в корне известного контейнера — не новый подпроект: чужой
+      // файл другого формата в чужом дереве. Формат сверяется с зафиксированным
+      // при чтении контейнером: расхождение — ошибка, кандидат пропускается
+      // без мутаций (чтение такого файла привело бы к дублю контейнера)
+      var candidateRoot = SourcePaths.sourceRoot(configFile);
+      var knownOwner = candidateRoot != null ? knownByRoot.get(candidateRoot) : null;
+      if (knownOwner != null) {
+        var ownerState = containerState(knownOwner);
+        if (ownerState != null) {
+          var recorded = ownerState.getConfigurationSource();
+          var live = MDOReader.getConfigurationSourceByPath(configFile);
+          if (live != recorded) {
+            errors.add(new UpdateReport.Error(configFile, null,
+              "Формат исходников файла конфигурации не совпадает с зафиксированным при чтении контейнера: "
+                + "ожидается " + recorded + ", обнаружен " + live));
+            continue;
+          }
+        }
       }
       MDClass fresh;
       try {

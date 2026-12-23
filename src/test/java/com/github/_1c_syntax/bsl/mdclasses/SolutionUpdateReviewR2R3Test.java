@@ -28,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,7 +43,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       (R2 #5030349013);</li>
  *   <li>вложенные корни контейнеров: маркер файла принадлежит состоянию
  *       контейнера с самым глубоким корнем, а не первому попавшемуся
- *       (R2 #5030349020).</li>
+ *       (R2 #5030349020);</li>
+ *   <li>чужой Configuration.xml в корне EDT-расширения: известный путь
+ *       конфигурации не смещается на чужой файл, дублей нет, модель не
+ *       мутируется (R2 #5030349032).</li>
  * </ol>
  * Мутации ФС — только на копиях EDT-фикстура sol1 в {@code @TempDir}.
  */
@@ -115,6 +119,34 @@ class SolutionUpdateReviewR2R3Test {
     var ext3 = findExtension(solution, "Расширение3");
     assertThat(solution.getSourceState().markerOf(nestedFile))
       .isEqualTo(ext3.getSourceState().markerOf(nestedFile));
+  }
+
+  @Test
+  void updateIgnoresForeignConfigurationXmlInExtensionRoot(@TempDir Path tempDir) throws IOException {
+    // given: решение из копии sol1; после чтения в корне EDT-расширения
+    // появляется чужой Configuration.xml (формат Конфигуратора): live-детект
+    // отдаёт ему предпочтение, известный путь конфигурации расширения
+    // не должен смещаться на чужой файл
+    var root = copySol1(tempDir);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
+    var foreignXml = root.resolve("Расширение1").resolve("Configuration.xml");
+    Files.writeString(foreignXml, "мусор вместо 1С-конфигурации");
+    var markersBefore = Map.copyOf(solution.getSourceState().getMarkers());
+
+    // when: решение обновляется
+    var report = solution.update();
+
+    // then: дублей нет: расширение не пересоздано из .mdo-кандидата, чужой
+    // файл не прочитан как контейнер
+    assertThat(solution.getExtensions()).hasSize(2);
+    assertThat(solution.getExtensions())
+      .extracting(ConfigurationExtension::getName)
+      .containsExactlyInAnyOrder("Расширение1", "Расширение2");
+    // и: ошибка честно сообщена, изменений нет
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    // и: маркеры не замусорены: чужой файл маркера не получает
+    assertThat(solution.getSourceState().getMarkers()).isEqualTo(markersBefore);
   }
 
   private static Path copySol1(Path tempDir) throws IOException {
