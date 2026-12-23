@@ -295,7 +295,9 @@ class UpdateEngine {
    * <p>
    * Наличие файла конфигурации проверяется ДО делегирования обновлению: при
    * пустом дереве исходников обновлению нечего делать и оно завершилось бы
-   * no-work-выходом с пустым отчётом, скрыв отсутствующий файл конфигурации
+   * no-work-выходом с пустым отчётом, скрыв отсутствующий файл конфигурации.
+   * Чтение состава при захвате дерева: битый файл конфигурации даёт ошибку
+   * в отчёте, модель остаётся нетронутой
    *
    * @param state        зафиксированные метаданные чтения контейнера; {@code null} —
    *                     ошибка в отчёте без мутаций
@@ -318,7 +320,17 @@ class UpdateEngine {
         compositionFile, null,
         "Файл конфигурации отсутствует: " + compositionFile)));
     }
-    var allFiles = SourceState.capture(state.getRoot(), state.getReadSettings()).getMarkers().keySet();
+    // Захват дерева читает состав: битый файл конфигурации не должен
+    // пробрасывать исключение — возвращается ошибка в отчёте
+    final Set<Path> allFiles;
+    try {
+      allFiles = SourceState.capture(state.getRoot(), state.getReadSettings()).getMarkers().keySet();
+    } catch (RuntimeException e) {
+      LOGGER.warn("Не удалось прочитать состав контейнера: {}", compositionFile, e);
+      return UpdateReport.of(List.of(), List.of(new UpdateReport.Error(
+        compositionFile, null,
+        "Не удалось прочитать состав контейнера: " + compositionFile)));
+    }
     return updater.apply(allFiles);
   }
 
@@ -441,6 +453,8 @@ class UpdateEngine {
    * Отсутствие файла конфигурации — критическая ошибка с ранним выходом до
    * мутаций (модель нетронута): без файла состав пустеет, и применение
    * разрушило бы контейнер (все объекты DELETED, заголовок стёрт).
+   * Битый файл конфигурации (сбой чтения состава) — тоже критическая ошибка
+   * с ранним выходом до мутаций: исключение не покидает обновление
    * <p>
    * Расхождение live-детекта формата исходников с зафиксированным при чтении
    * (загрязнение дерева файлами другого формата) — тоже критическая ошибка:
@@ -507,13 +521,25 @@ class UpdateEngine {
     // добавленные после снимка) — тоже: владелец резолвится по свежему составу
     var hasUntracked = detect.changedFiles().stream()
       .anyMatch(file -> !state.getMarkers().containsKey(file));
-    var freshState = (detect.rescanRequired() || detect.compositionChanged() || hasUntracked)
-      ? SourceState.capture(root, state.getReadSettings())
-      : state;
-    var composition = CompositionReader.of(root);
-    // свежий состав файла конфигурации: freshOrder — порядок источника (для delta
-    // и применения), freshNames — то же в виде множества (для фильтрации владельцев)
-    var freshOrder = composition.compositionFullNames();
+    // Чтение состава (захват дерева + свежий порядок) завершается ошибкой разбора
+    // на битом файле конфигурации: исключение не должно покидать обновление —
+    // возвращается ошибка в отчёте. Оба вызова выполняются ДО мутаций:
+    // модель остаётся нетронутой
+    final SourceState freshState;
+    final List<String> freshOrder;
+    try {
+      freshState = (detect.rescanRequired() || detect.compositionChanged() || hasUntracked)
+        ? SourceState.capture(root, state.getReadSettings())
+        : state;
+      // свежий состав файла конфигурации: freshOrder — порядок источника (для delta
+      // и применения), freshNames — то же в виде множества (для фильтрации владельцев)
+      freshOrder = CompositionReader.of(root).compositionFullNames();
+    } catch (RuntimeException e) {
+      LOGGER.warn("Не удалось прочитать состав контейнера: {}", compositionFile, e);
+      errors.add(new UpdateReport.Error(compositionFile, null,
+        "Не удалось прочитать состав контейнера: " + compositionFile));
+      return UpdateReport.of(List.of(), List.copyOf(errors));
+    }
     var freshNames = new LinkedHashSet<>(freshOrder);
 
     // свежие экземпляры затронутых объектов (перечитывание целиком):

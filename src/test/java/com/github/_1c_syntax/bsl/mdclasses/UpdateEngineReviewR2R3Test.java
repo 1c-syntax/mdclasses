@@ -1,0 +1,175 @@
+/*
+ * This file is a part of MDClasses.
+ *
+ * Copyright (c) 2019 - 2026
+ * Tymko Oleg <olegtymko@yandex.ru>, Maximov Valery <maximovvalery@gmail.com> and contributors
+ *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ *
+ * MDClasses is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3.0 of the License, or (at your option) any later version.
+ *
+ * MDClasses is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with MDClasses.
+ */
+package com.github._1c_syntax.bsl.mdclasses;
+
+import com.github._1c_syntax.bsl.mdo.Catalog;
+import com.github._1c_syntax.bsl.types.MDOType;
+import com.github._1c_syntax.bsl.types.MdoReference;
+import org.apache.commons.io.file.PathUtils;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Кейсы обхода замечаний ревью R2/R3 для {@link UpdateEngine}.
+ * <p>
+ * Фикс 1 (R2 #5030349096): битый файл состава ({@code Configuration.xml} /
+ * {@code Configuration.mdo}) — обновление возвращает ошибку в отчёте с
+ * нетронутой моделью, а не пробрасывает исключение наружу.
+ * Мутации ФС — только на копиях фикстур в {@code @TempDir}.
+ */
+class UpdateEngineReviewR2R3Test {
+
+  private static final Path DESIGNER_CF_FIXTURE =
+    Path.of("src", "test", "resources", "ext", "designer", "mdclasses", "src", "cf");
+  private static final Path EDT_CONFIGURATION_FIXTURE =
+    Path.of("src", "test", "resources", "ext", "edt", "mdclasses", "configuration");
+
+  private static final MdoReference CATALOG_REF = MdoReference.create(MDOType.CATALOG, "Справочник1");
+
+  // ==================== фикс 1: битый файл состава — ошибка в отчёте ====================
+
+  @Test
+  void updateReportsErrorInsteadOfThrowingWhenCompositionMalformed(@TempDir Path tempDir) throws IOException {
+    // given: Designer-конфигурация, файл состава испорчен (незакрытый XML)
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(configuration.getChildren());
+    var oldCatalog = findCatalog(configuration);
+    var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
+    var objectMarkerBefore = configuration.getSourceState().markerOf(objectFile);
+    var compositionFile = root.resolve("Configuration.xml");
+    Files.writeString(compositionFile, "<MetaDataObject>\n\t<Configuration>\n\t\t<Name>Незакрытый");
+
+    // when: update() — чтение состава завершается разбором битого файла
+    var report = configuration.update();
+
+    // then: ошибка в отчёте, а не исключение; изменений нет; модель нетронута
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors()).singleElement().satisfies(error -> {
+      assertThat(error.path()).isEqualTo(compositionFile);
+      assertThat(error.message()).contains("Не удалось прочитать состав контейнера");
+    });
+    assertThat(configuration.getChildren()).hasSize(childrenBefore.size());
+    for (var i = 0; i < childrenBefore.size(); i++) {
+      assertThat(configuration.getChildren().get(i)).isSameAs(childrenBefore.get(i));
+    }
+    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+    assertThat(configuration.getSourceState().markerOf(objectFile)).isEqualTo(objectMarkerBefore);
+  }
+
+  @Test
+  void updateReportsErrorWhenEdtCompositionMalformed(@TempDir Path tempDir) throws IOException {
+    // given: EDT-конфигурация, файл состава .mdo испорчен
+    var root = tempDir.resolve("configuration");
+    PathUtils.copyDirectory(EDT_CONFIGURATION_FIXTURE, root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(configuration.getChildren());
+    var compositionFile = root.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    Files.writeString(compositionFile, "<mdclass:Configuration><commonModules>unclosed");
+
+    // when: update() — чтение состава .mdo завершается ошибкой разбора
+    var report = configuration.update();
+
+    // then: ошибка в отчёте; модель нетронута
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors()).singleElement().satisfies(error -> {
+      assertThat(error.path()).isEqualTo(compositionFile);
+      assertThat(error.message()).contains("Не удалось прочитать состав контейнера");
+    });
+    assertThat(configuration.getChildren()).hasSize(childrenBefore.size());
+    for (var i = 0; i < childrenBefore.size(); i++) {
+      assertThat(configuration.getChildren().get(i)).isSameAs(childrenBefore.get(i));
+    }
+  }
+
+  @Test
+  void updateWithExplicitPathsReportsErrorWhenCompositionMalformed(@TempDir Path tempDir) throws IOException {
+    // given: битый файл состава; в явном списке — только файл объекта
+    // (перечитывание состава не перехвачено захватом дерева, но читается
+    // напрямую при построении свежего порядка)
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(configuration.getChildren());
+    var compositionFile = root.resolve("Configuration.xml");
+    Files.writeString(compositionFile, "<MetaDataObject>\n\t<Configuration>\n\t\t<Name>Незакрытый");
+    var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
+
+    // when: явный список с файлом объекта
+    var report = configuration.update(List.of(objectFile));
+
+    // then: ошибка в отчёте; модель нетронута
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors()).singleElement().satisfies(error ->
+      assertThat(error.message()).contains("Не удалось прочитать состав контейнера"));
+    assertThat(configuration.getChildren()).hasSize(childrenBefore.size());
+    for (var i = 0; i < childrenBefore.size(); i++) {
+      assertThat(configuration.getChildren().get(i)).isSameAs(childrenBefore.get(i));
+    }
+  }
+
+  @Test
+  void forceUpdateReportsErrorWhenCompositionMalformed(@TempDir Path tempDir) throws IOException {
+    // given: битый файл состава
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(configuration.getChildren());
+    var oldCatalog = findCatalog(configuration);
+    var compositionFile = root.resolve("Configuration.xml");
+    Files.writeString(compositionFile, "<MetaDataObject>\n\t<Configuration>\n\t\t<Name>Незакрытый");
+
+    // when: принудительное обновление — захват дерева читает битый состав
+    var report = configuration.forceUpdate();
+
+    // then: ошибка в отчёте; модель нетронута
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors()).singleElement().satisfies(error -> {
+      assertThat(error.path()).isEqualTo(compositionFile);
+      assertThat(error.message()).contains("Не удалось прочитать состав контейнера");
+    });
+    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+    assertThat(configuration.getChildren()).hasSize(childrenBefore.size());
+  }
+
+  private static Path copyDesignerFixture(Path tempDir) throws IOException {
+    var root = tempDir.resolve("cf");
+    PathUtils.copyDirectory(DESIGNER_CF_FIXTURE, root);
+    return root;
+  }
+
+  private static Catalog findCatalog(Configuration configuration) {
+    return configuration.getCatalogs().stream()
+      .filter(catalog -> "Справочник1".equals(catalog.getName()))
+      .findFirst()
+      .orElseThrow();
+  }
+}
