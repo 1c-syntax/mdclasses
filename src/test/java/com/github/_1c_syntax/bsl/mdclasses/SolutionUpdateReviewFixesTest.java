@@ -28,14 +28,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * {@code Solution.update()} — замечания ревью механизма обновления решения.
@@ -47,8 +45,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * для неперечитанных данных, следующий автоматический update() обнаруживает
  * отложенное изменение (замечание #6); (3) отчёт обновления решения несёт
  * признак полной замены объединённого представления (A2); (4) неполный обход
- * дерева (доступ к каталогу запрещён) не подтверждает отсутствие членства —
- * известное расширение не исключается из состава (A3).
+ * дерева не подтверждает отсутствие членства — известное расширение не
+ * исключается из состава (результат обхода передаётся методу напрямую).
  * Мутации ФС — только на копиях EDT-фикстура sol1 в {@code @TempDir}.
  */
 class SolutionUpdateReviewFixesTest {
@@ -145,36 +143,36 @@ class SolutionUpdateReviewFixesTest {
   }
 
   @Test
-  void updateKeepsExtensionHiddenByIncompleteScan(@TempDir Path tempDir) throws IOException {
-    // given: решение из копии sol1; доступ к каталогу Расширение2 запрещён —
-    // обход дерева состава неполон и файл конфигурации расширения не виден
-    assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+  void incompleteScanDoesNotConfirmExtensionAbsence(@TempDir Path tempDir) throws IOException {
+    // given: решение из копии sol1 (Конфигурация, Расширение1, Расширение2).
+    // Файл конфигурации Расширение2 не входит в найденные файлы: в реальной
+    // файловой системе так происходит при отказе доступа к каталогу, и обход
+    // дерева оказывается неполон. Результат обхода передаётся методу напрямую —
+    // сценарий воспроизводим на любой ОС без изменения прав доступа
     var root = copySol1(tempDir);
     var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var extensionsBefore = List.copyOf(solution.getExtensions());
-    var ext2Dir = root.resolve("Расширение2");
-    var ext2ConfigFile = ext2Dir.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    var ext2 = findExtension(solution, "Расширение2");
+    var trackedFiles = List.of(
+      root.resolve("Конфигурация").resolve("src").resolve("Configuration").resolve("Configuration.mdo"),
+      root.resolve("Расширение1").resolve("src").resolve("Configuration").resolve("Configuration.mdo"));
+    var errors = new ArrayList<UpdateReport.Error>();
 
-    Files.setPosixFilePermissions(ext2Dir, PosixFilePermissions.fromString("---------"));
-    try {
-      // кейс осмыслен только при фактически запрещённом доступе
-      // (запуск от root запрет не создаёт)
-      assumeTrue(!Files.isReadable(ext2ConfigFile));
+    // when: обход неполон — отсутствие файла не подтверждается
+    var partial = solution.reReadExtensions(new MDClasses.FindFilesResult(trackedFiles, false), errors);
 
-      // when
-      var report = solution.update();
+    // then: известное расширение сохранено, исключение (DELETED) не опубликовано
+    assertThat(partial.extensions()).containsExactlyElementsOf(extensionsBefore);
+    assertThat(partial.changes()).isEmpty();
+    assertThat(errors).isEmpty();
 
-      // then: неполный обход не подтверждает отсутствие членства — расширение
-      // остаётся в составе, исключение (DELETED) не публикуется
-      assertThat(solution.getExtensions()).containsExactlyElementsOf(extensionsBefore);
-      assertThat(report.getChanges()).isEmpty();
-
-      // и: недоступный файл конфигурации — честная ошибка обновления контейнера
-      assertThat(report.getErrors()).singleElement().satisfies(error ->
-        assertThat(error.path()).isEqualTo(ext2ConfigFile));
-    } finally {
-      Files.setPosixFilePermissions(ext2Dir, PosixFilePermissions.fromString("rwx------"));
-    }
+    // и: полный обход с тем же списком файлов подтверждает отсутствие —
+    // расширение исключается из состава изменением DELETED
+    var complete = solution.reReadExtensions(new MDClasses.FindFilesResult(trackedFiles, true), errors);
+    assertThat(complete.extensions()).containsExactlyElementsOf(
+      extensionsBefore.stream().filter(ext -> ext != ext2).toList());
+    assertThat(complete.changes()).containsExactly(
+      new UpdateReport.Change(ext2.getMdoReference(), UpdateReport.Kind.DELETED));
   }
 
   private static Path copySol1(Path tempDir) throws IOException {

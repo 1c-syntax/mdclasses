@@ -467,7 +467,22 @@ public final class Solution implements CF {
    * @return результат перечитывания состава
    */
   private CompositionResult reReadExtensions(List<UpdateReport.Error> errors) {
-    var tracked = MDClasses.findFilesTracked(sourceState.getRoot(), MDClasses.SEARCH_CONFIGURATION);
+    return reReadExtensions(
+      MDClasses.findFilesTracked(sourceState.getRoot(), MDClasses.SEARCH_CONFIGURATION),
+      errors);
+  }
+
+  /**
+   * Перечитывание состава решения по результату обхода дерева файлов.
+   * Видимость package — для детерминированной проверки поведения при неполном
+   * обходе: полнота обхода в реальной файловой системе зависит от прав доступа
+   * и не воспроизводится между ОС.
+   *
+   * @param tracked результат обхода: найденные файлы конфигурации и признак полноты
+   * @param errors  список ошибок, заполняемый методом
+   * @return результат перечитывания состава
+   */
+  CompositionResult reReadExtensions(MDClasses.FindFilesResult tracked, List<UpdateReport.Error> errors) {
     var compositionFiles = tracked.files();
     var found = new HashSet<>(compositionFiles);
 
@@ -745,7 +760,7 @@ public final class Solution implements CF {
    * @param baseSkipped нужно ли исключить базовый контейнер из обновления
    *                   (его файл конфигурации исчез)
    */
-  private record CompositionResult(
+  record CompositionResult(
     List<ConfigurationExtension> extensions,
     List<UpdateReport.Change> changes,
     boolean baseSkipped
