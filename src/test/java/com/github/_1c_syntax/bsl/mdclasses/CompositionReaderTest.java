@@ -35,6 +35,21 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/**
+ * Чтение состава конфигурации ({@link CompositionReader}): определение формата
+ * источника (Конфигуратор / EDT), чтение состава в порядке исходников, пути
+ * файлов объектов и резолв владельцев. Мутации файловой системы — только на
+ * копиях фикстур в {@code @TempDir}.
+ * <p>
+ * Кейсы: (1) формат и файл состава каждого формата; (2) порядок записей состава
+ * = порядок узлов источника; (3) тип и имя записи из тега/полного имени;
+ * (4) путь файла объекта: EDT — {@code src/<группа>/<Имя>/<Имя>.mdo},
+ * Конфигуратор — {@code <группа>/<Имя>.xml}; (5) владелец: файл объекта, модуль
+ * внутри папки объекта, пусто для файлов вне объектов; (6) резервные пути
+ * дескрипторов Interface/Style в EDT ({@code unknown/<группа>/<Имя>.xml}):
+ * фактический путь и владелец резолвятся по резервному файлу, стандартный путь
+ * приоритетнее; (7) битый файл состава — исключение.
+ */
 class CompositionReaderTest {
 
   private static final Path DESIGNER_CF_FIXTURE =
@@ -411,6 +426,93 @@ class CompositionReaderTest {
     assertThat(edtReader.ownerOf(tempDir.resolve("outside.txt"))).isEmpty();
   }
 
+  // ==================== резервные пути дескрипторов EDT (Interface/Style) ====================
+
+  @Test
+  void objectFilePathForEdtInterfaceUsesFallbackWhenStandardMissing(@TempDir Path tempDir) throws IOException {
+    // given
+    var reader = CompositionReader.of(copyEdtFixture(tempDir));
+    var entry = findEntry(reader, "Interface.Интерфейс1");
+
+    // when
+    var objectFile = reader.objectFilePath(entry);
+
+    // then: стандартного src/Interfaces нет — резервный путь из unknown
+    assertThat(objectFile)
+      .isEqualTo(reader.getRoot().resolve("unknown").resolve("Interfaces")
+        .resolve("Интерфейс1.xml"));
+  }
+
+  @Test
+  void objectFilePathForEdtStyleUsesFallbackWhenStandardMissing(@TempDir Path tempDir) throws IOException {
+    // given
+    var reader = CompositionReader.of(copyEdtFixture(tempDir));
+    var entry = findEntry(reader, "Style.Стиль");
+
+    // when
+    var objectFile = reader.objectFilePath(entry);
+
+    // then
+    assertThat(objectFile)
+      .isEqualTo(reader.getRoot().resolve("unknown").resolve("Styles")
+        .resolve("Стиль.xml"));
+  }
+
+  @Test
+  void ownerOfResolvesEdtFallbackDescriptorFile(@TempDir Path tempDir) throws IOException {
+    // given
+    var reader = CompositionReader.of(copyEdtFixture(tempDir));
+
+    // when / then: резервные дескрипторы Interface и Style резолвятся в владельцев
+    assertThat(reader.ownerOf(reader.getRoot().resolve("unknown").resolve("Interfaces")
+      .resolve("Интерфейс1.xml")))
+      .contains(MdoReference.create(MDOType.INTERFACE, "Интерфейс1"));
+    assertThat(reader.ownerOf(reader.getRoot().resolve("unknown").resolve("Interfaces")
+      .resolve("Интерфейс2.xml")))
+      .contains(MdoReference.create(MDOType.INTERFACE, "Интерфейс2"));
+    assertThat(reader.ownerOf(reader.getRoot().resolve("unknown").resolve("Styles")
+      .resolve("Стиль.xml")))
+      .contains(MdoReference.create(MDOType.STYLE, "Стиль"));
+  }
+
+  @Test
+  void standardEdtPathHasPriorityOverFallback(@TempDir Path tempDir) throws IOException {
+    // given: в копии фикстуры создан стандартный дескриптор объекта
+    var root = copyEdtFixture(tempDir);
+    var standardFile = root.resolve("src").resolve("Interfaces")
+      .resolve("Интерфейс1").resolve("Интерфейс1.mdo");
+    Files.createDirectories(standardFile.getParent());
+    Files.writeString(standardFile, "<mdclass:Interface xmlns:mdclass=\"http://g5.1c.ru/v8/dt/metadata\"/>");
+    var reader = CompositionReader.of(root);
+    var entry = findEntry(reader, "Interface.Интерфейс1");
+
+    // when
+    var objectFile = reader.objectFilePath(entry);
+
+    // then: существующий стандартный путь приоритетнее резервного
+    assertThat(objectFile).isEqualTo(standardFile.toAbsolutePath().normalize());
+    assertThat(reader.ownerOf(standardFile))
+      .contains(MdoReference.create(MDOType.INTERFACE, "Интерфейс1"));
+    // резервный файл больше не является фактическим дескриптором — владельца не резолвится
+    assertThat(reader.ownerOf(root.resolve("unknown").resolve("Interfaces")
+      .resolve("Интерфейс1.xml")))
+      .isEmpty();
+  }
+
+  @Test
+  void designerObjectFilePathUnaffectedByFallback(@TempDir Path tempDir) throws IOException {
+    // given: формат Конфигуратора — резервный путь EDT к нему не относится
+    var reader = CompositionReader.of(copyDesignerFixture(tempDir));
+    var entry = findEntry(reader, "Interface.Интерфейс1");
+
+    // when
+    var objectFile = reader.objectFilePath(entry);
+
+    // then: стандартный путь Конфигуратора (файл есть в фикстуре)
+    assertThat(objectFile)
+      .isEqualTo(reader.getRoot().resolve("Interfaces").resolve("Интерфейс1.xml"));
+  }
+
   @Test
   void brokenDesignerConfigurationFileInterruptsWithException(@TempDir Path tempDir) throws IOException {
     // given
@@ -439,6 +541,13 @@ class CompositionReaderTest {
   private static CompositionReader.Entry findCatalogEntry(CompositionReader reader) {
     return reader.readComposition().stream()
       .filter(entry -> "Справочник1".equals(entry.name()))
+      .findFirst()
+      .orElseThrow();
+  }
+
+  private static CompositionReader.Entry findEntry(CompositionReader reader, String fullName) {
+    return reader.readComposition().stream()
+      .filter(entry -> fullName.equals(entry.fullName()))
       .findFirst()
       .orElseThrow();
   }
