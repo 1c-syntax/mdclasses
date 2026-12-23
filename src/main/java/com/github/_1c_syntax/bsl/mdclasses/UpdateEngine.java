@@ -282,7 +282,8 @@ class UpdateEngine {
    * экземпляра языка не даёт, и дельта-фаза переиспользует старый объект —
    * данные языка переживают изменение файла. Свежее чтение контейнера (подмена
    * заголовка) содержит свежие данные: для языка с изменившимися данными старый
-   * экземпляр заменяется свежим; неизменённый язык сохраняет идентичность.
+   * экземпляр заменяется свежим и репортится RELOADED; неизменённый язык
+   * сохраняет идентичность.
    * Дополнительно разрешает отложенные имена новых встроенных языков
    * (дельта-фаза): данные берутся из свежего списка языков — новый язык
    * добавляется в свежие объекты и репортится CREATED; имя, не найденное
@@ -310,6 +311,10 @@ class UpdateEngine {
       if (old instanceof Language oldLanguage && delta.freshObjects().get(fullName) == old
         && !isLanguageDataEqual(oldLanguage, freshLanguage)) {
         delta.freshObjects().put(fullName, freshLanguage);
+        // заменённый язык репортится RELOADED: его данные изменились, при этом
+        // своего файла исходников для перечитывания у языка нет
+        changes.add(new UpdateReport.Change(
+          freshLanguage.getMdoReference(), UpdateReport.Kind.RELOADED));
       }
     }
     for (var pendingName : delta.pendingInlineLanguages()) {

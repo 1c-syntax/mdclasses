@@ -351,10 +351,12 @@ class UpdateEngineReviewR2R3Test {
       .replace("<languageCode>ru</languageCode>", "<languageCode>de</languageCode>"));
     var report = ext.update();
 
-    // then: контейнер перечитан, данные языка свежие
+    // then: контейнер перечитан, данные языка свежие; заменённый встроенный
+    // язык репортится отдельным изменением RELOADED (контейнер — первым)
     assertThat(report.hasErrors()).isFalse();
     assertThat(report.getChanges()).containsExactly(
-      new UpdateReport.Change(ext.getMdoReference(), UpdateReport.Kind.RELOADED));
+      new UpdateReport.Change(ext.getMdoReference(), UpdateReport.Kind.RELOADED),
+      new UpdateReport.Change(LANGUAGE_REF, UpdateReport.Kind.RELOADED));
     var freshLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
     assertThat(freshLanguage.getLanguageCode()).isEqualTo("de");
     assertThat(ext.getSourceState().isCurrent(compositionFile)).isTrue();
