@@ -102,12 +102,13 @@ public class DesignerReader implements MDReader {
   private final MDCReadSettings readSettings;
 
   /**
-   * Признак чтения внешнего источника: в этом режиме существующий, но нечитаемый
-   * файл данных формы является ошибкой чтения, а не пустой формой. Ставится на
-   * время readExternalSource; ридер создаётся на каждое чтение, конкурентных
-   * читателей у экземпляра нет
+   * Признак строгой проверки данных формы: в этом режиме существующий,
+   * но нечитаемый файл данных формы является ошибкой чтения, а не пустой
+   * формой. Флаг ставит вызывающая сторона перечитывания через
+   * {@link #setStrictFormData(boolean)}; первичное чтение не строгое.
+   * Ридер создаётся на каждое чтение, конкурентных читателей у экземпляра нет
    */
-  private boolean externalSourceRead;
+  private boolean strictFormData;
 
   public DesignerReader(Path path, MDCReadSettings readSettings) {
     this.xstream = createXMLMapper();
@@ -148,17 +149,17 @@ public class DesignerReader implements MDReader {
 
   @Override
   public ExternalSource readExternalSource() {
-    externalSourceRead = true;
-    try {
-      var value = read(rootPath);
-      if (value instanceof ExternalSource externalSource) {
-        return externalSource;
-      } else {
-        return ExternalReport.EMPTY;
-      }
-    } finally {
-      externalSourceRead = false;
+    var value = read(rootPath);
+    if (value instanceof ExternalSource externalSource) {
+      return externalSource;
+    } else {
+      return ExternalReport.EMPTY;
     }
+  }
+
+  @Override
+  public void setStrictFormData(boolean strict) {
+    this.strictFormData = strict;
   }
 
   @Override
@@ -188,10 +189,10 @@ public class DesignerReader implements MDReader {
       return EmptyFormData.EMPTY;
     }
     var formData = (FormData) read(formDataPath);
-    if (formData == null && externalSourceRead) {
-      // Файл данных формы существует, но не читается. Для внешнего источника
-      // это ошибка перечитывания, а не пустая форма: исключение остановит
-      // чтение, и обновление сообщит об ошибке без мутаций контейнера
+    if (formData == null && strictFormData) {
+      // Файл данных формы существует, но не читается. В строгом режиме
+      // (перечитывание) это ошибка чтения, а не пустая форма: исключение
+      // остановит чтение, и обновление сообщит об ошибке без мутаций контейнера
       throw new IllegalStateException("Не удалось прочитать данные формы: " + formDataPath);
     }
     return formData;
