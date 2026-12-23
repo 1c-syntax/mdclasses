@@ -22,6 +22,7 @@
 package com.github._1c_syntax.bsl.mdclasses;
 
 import com.github._1c_syntax.bsl.mdo.Catalog;
+import com.github._1c_syntax.bsl.mdo.Language;
 import com.github._1c_syntax.bsl.types.MDOType;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import org.apache.commons.io.file.PathUtils;
@@ -53,6 +54,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * SourceState для файлов с сохранёнными (подвешенными) маркерами:
  * повторное обновление резолвит владельца исчезнувшего дескриптора
  * и повторно репортит сбой перечитывания.
+ * Фикс 5 (R2 #5030349060): встроенные языки EDT (узел {@code <languages>}
+ * в файле конфигурации) обновляются при перечитывании контейнера: данные
+ * языка свежие после {@code update()}, идентичность неизменённого языка
+ * сохранена.
  * Мутации ФС — только на копиях фикстур в {@code @TempDir}.
  */
 class UpdateEngineReviewR2R3Test {
@@ -65,8 +70,11 @@ class UpdateEngineReviewR2R3Test {
     Path.of("src", "test", "resources", "ext", "designer", "mdclasses_5_1", "src", "cf");
   private static final Path EDT_5_1_CONFIGURATION_FIXTURE =
     Path.of("src", "test", "resources", "ext", "edt", "mdclasses_5_1", "configuration");
+  private static final Path EXT_FIXTURE =
+    Path.of("src", "test", "resources", "solutions", "sol1", "Расширение1");
 
   private static final MdoReference CATALOG_REF = MdoReference.create(MDOType.CATALOG, "Справочник1");
+  private static final MdoReference LANGUAGE_REF = MdoReference.create(MDOType.LANGUAGE, "Русский");
 
   // ==================== фикс 1: битый файл состава — ошибка в отчёте ====================
 
@@ -317,6 +325,60 @@ class UpdateEngineReviewR2R3Test {
     });
     assertThat(configuration.getSourceState().markerOf(objectFile)).isEqualTo(markerBefore);
     assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+  }
+
+  // ==================== фикс 5: встроенные языки EDT ====================
+
+  @Test
+  void updateRefreshesInlineEdtLanguageOnLanguageCodeChange(@TempDir Path tempDir) throws IOException {
+    // given: EDT-расширение со встроенным языком (узел <languages> в файле
+    // конфигурации): у языка нет отдельного файла исходников, перечитывание
+    // затронутых объектов его не даёт — дельта переиспользует старый экземпляр
+    var root = copyExtensionFixture(tempDir);
+    var ext = (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
+    assertThat(oldLanguage.getLanguageCode()).isEqualTo("ru");
+
+    // when: код языка изменён в файле конфигурации
+    var compositionFile = root.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("<languageCode>ru</languageCode>", "<languageCode>de</languageCode>"));
+    var report = ext.update();
+
+    // then: контейнер перечитан, данные языка свежие
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).containsExactly(
+      new UpdateReport.Change(ext.getMdoReference(), UpdateReport.Kind.RELOADED));
+    var freshLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
+    assertThat(freshLanguage.getLanguageCode()).isEqualTo("de");
+    assertThat(ext.getSourceState().isCurrent(compositionFile)).isTrue();
+  }
+
+  @Test
+  void updatePreservesInlineEdtLanguageIdentityWhenDataUnchanged(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyExtensionFixture(tempDir);
+    var ext = (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
+
+    // when: изменён заголовок расширения (префикс имени), данные языка не тронуты
+    var compositionFile = root.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("<namePrefix>Расш1_</namePrefix>", "<namePrefix>Расш1Новый_</namePrefix>"));
+    var report = ext.update();
+
+    // then: заголовок свежий, язык — тот же экземпляр (идентичность сохранена,
+    // данные не изменились)
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(ext.getNamePrefix()).isEqualTo("Расш1Новый_");
+    assertThat(ext.findChild(LANGUAGE_REF)).containsSame(oldLanguage);
+    assertThat(((Language) oldLanguage).getLanguageCode()).isEqualTo("ru");
+  }
+
+  private static Path copyExtensionFixture(Path tempDir) throws IOException {
+    var root = tempDir.resolve("ext");
+    PathUtils.copyDirectory(EXT_FIXTURE, root);
+    return root;
   }
 
   private static Path copyDesignerFixture(Path tempDir) throws IOException {

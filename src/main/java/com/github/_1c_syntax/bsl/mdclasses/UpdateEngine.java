@@ -21,6 +21,7 @@
  */
 package com.github._1c_syntax.bsl.mdclasses;
 
+import com.github._1c_syntax.bsl.mdo.Language;
 import com.github._1c_syntax.bsl.mdo.MD;
 import com.github._1c_syntax.bsl.reader.MDOReader;
 import com.github._1c_syntax.bsl.reader.SourcePaths;
@@ -45,6 +46,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -238,6 +240,53 @@ class UpdateEngine {
       }
     }
     return new DeltaResult(freshObjects, deltaChanges, errors, failedNames);
+  }
+
+  /**
+   * Встроенные языки (EDT: узел {@code <languages>} в файле конфигурации) не имеют
+   * отдельного файла исходников: перечитывание затронутых объектов свежего
+   * экземпляра языка не даёт, и дельта-фаза переиспользует старый объект —
+   * данные языка переживают изменение файла. Свежее чтение контейнера (подмена
+   * заголовка) содержит свежие данные: для языка с изменившимися данными старый
+   * экземпляр заменяется свежим; неизменённый язык сохраняет идентичность.
+   *
+   * @param freshLanguages языки свежепрочитанного контейнера
+   * @param delta          результат дельты (карта свежих объектов — мутабельна)
+   * @param container      старый контейнер
+   */
+  private static void refreshInlineLanguages(List<Language> freshLanguages, DeltaResult delta, MDClass container) {
+    if (freshLanguages.isEmpty()) {
+      return;
+    }
+    var oldChildren = new HashMap<String, MD>();
+    for (var child : container.getChildren()) {
+      oldChildren.put(child.getMdoReference().getMdoRef(ScriptVariant.ENGLISH), child);
+    }
+    for (var freshLanguage : freshLanguages) {
+      var fullName = freshLanguage.getMdoReference().getMdoRef(ScriptVariant.ENGLISH);
+      var old = oldChildren.get(fullName);
+      // заменяется только переиспользованный старый экземпляр: перечитанный
+      // или созданный объект уже содержит свежие данные
+      if (old instanceof Language oldLanguage && delta.freshObjects().get(fullName) == old
+        && !isLanguageDataEqual(oldLanguage, freshLanguage)) {
+        delta.freshObjects().put(fullName, freshLanguage);
+      }
+    }
+  }
+
+  /**
+   * Равенство данных языка по ЯВНЫМ полям: {@link Language#equals} учитывает
+   * только name и uuid — смена, например, одного languageCode осталась бы
+   * «равенством», и старый экземпляр пережил бы изменение файла
+   */
+  private static boolean isLanguageDataEqual(Language oldLanguage, Language freshLanguage) {
+    return oldLanguage.equals(freshLanguage)
+      && Objects.equals(oldLanguage.getMdoReference(), freshLanguage.getMdoReference())
+      && oldLanguage.getObjectBelonging() == freshLanguage.getObjectBelonging()
+      && Objects.equals(oldLanguage.getComment(), freshLanguage.getComment())
+      && Objects.equals(oldLanguage.getSynonym(), freshLanguage.getSynonym())
+      && oldLanguage.getSupportVariant() == freshLanguage.getSupportVariant()
+      && Objects.equals(oldLanguage.getLanguageCode(), freshLanguage.getLanguageCode());
   }
 
   /**
@@ -608,6 +657,7 @@ class UpdateEngine {
         // копирование его пустого заголовка стёрло бы данные контейнера
         if (freshContainer instanceof Configuration freshCfg && freshContainer != Configuration.EMPTY) {
           cfg.copyHeaderFrom(freshCfg); // package-метод: скаляры через сеттеры
+          refreshInlineLanguages(freshCfg.getLanguages(), delta, container);
           deltaChanges.add(new UpdateReport.Change(
             freshCfg.getMdoReference(), UpdateReport.Kind.RELOADED));
           headerReloaded = true;
@@ -618,6 +668,7 @@ class UpdateEngine {
       } else if (container instanceof ConfigurationExtension ext) {
         if (freshContainer instanceof ConfigurationExtension freshExt) {
           ext.copyHeaderFrom(freshExt); // package-метод: скаляры через сеттеры
+          refreshInlineLanguages(freshExt.getLanguages(), delta, container);
           deltaChanges.add(new UpdateReport.Change(
             freshExt.getMdoReference(), UpdateReport.Kind.RELOADED));
           headerReloaded = true;
