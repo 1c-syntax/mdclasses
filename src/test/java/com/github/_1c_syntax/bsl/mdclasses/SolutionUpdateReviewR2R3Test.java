@@ -21,6 +21,9 @@
  */
 package com.github._1c_syntax.bsl.mdclasses;
 
+import com.github._1c_syntax.bsl.mdo.Catalog;
+import com.github._1c_syntax.bsl.types.MDOType;
+import com.github._1c_syntax.bsl.types.MdoReference;
 import org.apache.commons.io.file.PathUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,13 +49,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       (R2 #5030349020);</li>
  *   <li>чужой Configuration.xml в корне EDT-расширения: известный путь
  *       конфигурации не смещается на чужой файл, дублей нет, модель не
- *       мутируется (R2 #5030349032).</li>
+ *       мутируется (R2 #5030349032);</li>
+ *   <li>прямое ext.update() перед solution.update(): решение перестраивает
+ *       слияние и публикует маркеры, пропуск перечитывания компонента
+ *       сохраняется (R2 #5030349046).</li>
  * </ol>
  * Мутации ФС — только на копиях EDT-фикстура sol1 в {@code @TempDir}.
  */
 class SolutionUpdateReviewR2R3Test {
 
   private static final Path SOL1_FIXTURE = Path.of("src", "test", "resources", "solutions", "sol1");
+
+  private static final MdoReference CATALOG3_REF = MdoReference.create(MDOType.CATALOG, "Расш1_Справочник3");
 
   @Test
   void updateRetriesDeletedObjectFileWithPendingMarker(@TempDir Path tempDir) throws IOException {
@@ -149,6 +157,51 @@ class SolutionUpdateReviewR2R3Test {
     assertThat(solution.getSourceState().getMarkers()).isEqualTo(markersBefore);
   }
 
+  @Test
+  void updateRebuildsMergeAfterDirectExtensionUpdate(@TempDir Path tempDir) throws IOException {
+    // given: решение из копии sol1; объект расширения изменён на диске
+    // (25 → 125: меняются и mtime, и размер файла)
+    var root = copySol1(tempDir);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
+    var objectFile = root.resolve("Расширение1").resolve("src").resolve("Catalogs")
+      .resolve("Расш1_Справочник3").resolve("Расш1_Справочник3.mdo");
+    Files.writeString(objectFile, Files.readString(objectFile)
+      .replace("<descriptionLength>25</descriptionLength>", "<descriptionLength>125</descriptionLength>"));
+    var ext1 = findExtension(solution, "Расширение1");
+
+    // when: расширение обновлено напрямую через getExtensions(): данные
+    // применены, маркер файла свеж в состоянии контейнера
+    var extReport = ext1.update();
+
+    // then: компонент сообщил изменение сам
+    assertThat(extReport.hasErrors()).isFalse();
+    assertThat(extReport.getChanges()).containsExactly(
+      new UpdateReport.Change(CATALOG3_REF, UpdateReport.Kind.RELOADED));
+
+    // when: решение обновляется — изменение уже применено компонентом,
+    // update() видит только свежий маркер файла (пути отсеиваются)
+    var report = solution.update();
+
+    // then: компоненты не перечитывались — новых изменений в отчёте этого
+    // update() нет, но слияние перестроено: данные компонента дошли до
+    // объединённого представления, признак полной замены установлен
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.isMergedViewReplaced()).isTrue();
+    var freshCatalog = findCatalog(solution.getMergedConfiguration(), "Расш1_Справочник3");
+    assertThat(freshCatalog.getDescriptionLength()).isEqualTo(125);
+
+    // и: маркеры решения опубликованы: файл актуален на уровне решения
+    assertThat(solution.getSourceState().isCurrent(objectFile)).isTrue();
+
+    // when: повторное обновление без изменений на диске
+    var repeatReport = solution.update();
+
+    // then: ранний выход: пустой отчёт, подмены полей нет
+    assertThat(repeatReport.isEmpty()).isTrue();
+    assertThat(repeatReport.isMergedViewReplaced()).isFalse();
+  }
+
   private static Path copySol1(Path tempDir) throws IOException {
     var root = tempDir.resolve("sol1");
     PathUtils.copyDirectory(SOL1_FIXTURE, root);
@@ -158,6 +211,13 @@ class SolutionUpdateReviewR2R3Test {
   private static ConfigurationExtension findExtension(Solution solution, String name) {
     return solution.getExtensions().stream()
       .filter(ext -> name.equals(ext.getName()))
+      .findFirst()
+      .orElseThrow();
+  }
+
+  private static Catalog findCatalog(Configuration cf, String name) {
+    return cf.getCatalogs().stream()
+      .filter(catalog -> name.equals(catalog.getName()))
       .findFirst()
       .orElseThrow();
   }

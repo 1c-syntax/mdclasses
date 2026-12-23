@@ -278,9 +278,18 @@ public final class Solution implements CF {
     var composition = reReadExtensions(errors);
 
     // 2. Детект и группировка изменённых путей по корням контейнеров
-    var grouped = groupChangedFiles(changedFiles, composition, errors);
+    var grouping = groupChangedFiles(changedFiles, composition, errors);
+    var grouped = grouping.grouped();
 
     if (grouped.isEmpty() && composition.changes().isEmpty()) {
+      if (grouping.appliedFiltered()) {
+        // Все изменённые файлы под корнями контейнеров уже применены
+        // компонентами напрямую (прямой update() контейнера через
+        // getExtensions()): перечитывать компоненты нечего, но слияние
+        // решения устарело — перестроить его и опубликовать маркеры
+        // уровня решения
+        return mergeReplaceAndRefreshMarkers(new ArrayList<>(), composition, errors);
+      }
       // Ничего не изменилось: пустой отчёт, модель не мутируется (подмены полей нет)
       return UpdateReport.of(List.of(), List.copyOf(errors));
     }
@@ -546,8 +555,9 @@ public final class Solution implements CF {
    * @param composition  результат перечитывания состава
    * @param errors       список ошибок, заполняемый методом
    * @return контейнер → список путей под его корнем (порядок: база, затем расширения по списку)
+   *         и признак отсеянных актуальных файлов
    */
-  private Map<CF, List<Path>> groupChangedFiles(
+  private GroupingResult groupChangedFiles(
     @Nullable Collection<Path> changedFiles,
     CompositionResult composition,
     List<UpdateReport.Error> errors
@@ -598,31 +608,38 @@ public final class Solution implements CF {
       }
     }
     if (changed.isEmpty()) {
-      return Map.of();
+      return new GroupingResult(Map.of(), false);
     }
 
     var grouped = new LinkedHashMap<CF, List<Path>>();
+    // отсеянные актуальные файлы: данные применены контейнером напрямую,
+    // слияние решения устарело (перечитывать компонент не нужно)
+    var appliedFiltered = false;
     if (!composition.baseSkipped() && baseConfiguration != Configuration.EMPTY) {
       var baseState = containerState(baseConfiguration);
       if (baseState != null) {
-        addRoutedPaths(grouped, baseConfiguration, baseState, changed, skipCurrent);
+        appliedFiltered |= addRoutedPaths(grouped, baseConfiguration, baseState, changed, skipCurrent);
       }
     }
     for (var ext : composition.extensions()) {
       var extState = containerState(ext);
       if (extState != null) {
-        addRoutedPaths(grouped, ext, extState, changed, skipCurrent);
+        appliedFiltered |= addRoutedPaths(grouped, ext, extState, changed, skipCurrent);
       }
     }
-    return grouped;
+    return new GroupingResult(grouped, appliedFiltered);
   }
 
   /**
    * Добавляет в группировку пути, лежащие под корнем контейнера. В автоматическом
    * режиме отсеиваются файлы, чей маркер в состоянии контейнера актуален:
-   * данные уже применены (например, только что прочитанный подпроект)
+   * данные уже применены (например, только что прочитанный подпроект или
+   * прямой update() контейнера через getExtensions())
+   *
+   * @return true, если есть отсеянный актуальный файл: данные применены
+   *         контейнером напрямую, слияние решения устарело
    */
-  private static void addRoutedPaths(
+  private static boolean addRoutedPaths(
     Map<CF, List<Path>> grouped,
     CF container,
     SourceState state,
@@ -630,13 +647,16 @@ public final class Solution implements CF {
     boolean skipCurrent
   ) {
     var root = state.getRoot();
-    var paths = changed.stream()
+    var underRoot = changed.stream()
       .filter(file -> file.startsWith(root))
+      .toList();
+    var paths = underRoot.stream()
       .filter(file -> !skipCurrent || !state.isCurrent(file))
       .toList();
     if (!paths.isEmpty()) {
       grouped.put(container, paths);
     }
+    return skipCurrent && paths.size() < underRoot.size();
   }
 
   /**
@@ -687,6 +707,21 @@ public final class Solution implements CF {
     List<ConfigurationExtension> extensions,
     List<UpdateReport.Change> changes,
     boolean baseSkipped
+  ) {
+  }
+
+  /**
+   * Результат группировки изменённых путей.
+   *
+   * @param grouped         контейнер → список путей под его корнем
+   * @param appliedFiltered есть ли отсеянный актуальный файл: данные применены
+   *                        контейнером напрямую (прямой update() контейнера),
+   *                        слияние решения устарело — перечитывать компоненты
+   *                        не нужно, но перестроение слияния обязательно
+   */
+  private record GroupingResult(
+    Map<CF, List<Path>> grouped,
+    boolean appliedFiltered
   ) {
   }
 
