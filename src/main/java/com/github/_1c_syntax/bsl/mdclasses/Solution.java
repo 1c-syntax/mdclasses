@@ -389,11 +389,24 @@ public final class Solution implements CF {
       var freshState = SourceState.capture(sourceState.getRoot(), sourceState.getReadSettings());
       var containerStates = containerStates(composition);
       var newMarkers = new HashMap<Path, SourceState.FileMarker>();
-      // корень от неглубокого к глубокому: для одного файла маркер глубокого
-      // корня перезаписывает маркер неглубокого
-      containerStates.stream()
-        .sorted(Comparator.comparingInt(state -> state.getRoot().getNameCount()))
-        .forEach(state -> newMarkers.putAll(state.getMarkers()));
+      // маркер файла импортируется только из самого глубокого состояния
+      // контейнера, покрывающего файл (тот же отбор, что и в цикле ниже):
+      // если у самого глубокого состояния маркера файла нет, файл в newMarkers
+      // не попадает — маркер неглубокого корня не наследуется, иначе файл
+      // считался бы текущим и следующий update() не маршрутизировал бы его
+      // расширению
+      for (var state : containerStates) {
+        for (var entry : state.getMarkers().entrySet()) {
+          var file = entry.getKey();
+          var deepest = containerStates.stream()
+            .filter(other -> file.startsWith(other.getRoot()))
+            .max(Comparator.comparingInt(other -> other.getRoot().getNameCount()))
+            .orElse(null);
+          if (deepest == state) {
+            newMarkers.put(file, entry.getValue());
+          }
+        }
+      }
       for (var entry : freshState.getMarkers().entrySet()) {
         var file = entry.getKey();
         // при вложенных корнях (корень одного контейнера покрывает корень
