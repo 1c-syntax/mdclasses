@@ -26,6 +26,7 @@ import com.github._1c_syntax.bsl.mdclasses.ExternalReport;
 import com.github._1c_syntax.bsl.mdclasses.MDCReadSettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Paths;
@@ -34,42 +35,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class MDOReaderTest {
 
-  @Test
-  void testReadConfigurationWithValidPath() {
-    var path = Paths.get("src/test/resources/ext/edt/ssl_3_1");
-    var configuration = MDOReader.readConfiguration(path);
-
-    assertThat(configuration)
-      .isNotNull()
-      .isInstanceOf(Configuration.class);
-  }
-
-  @Test
-  void testReadConfigurationWithValidPath32() {
-    var path = Paths.get("src/test/resources/ext/edt/ssl_3_2");
-    var configuration = MDOReader.readConfiguration(path);
-
-    assertThat(configuration)
-      .isNotNull()
-      .isInstanceOf(Configuration.class);
-  }
-
-  @Test
-  void testReadConfigurationWithSettings() {
-    var path = Paths.get("src/test/resources/ext/edt/ssl_3_1");
-    var settings = MDCReadSettings.DEFAULT;
-    var configuration = MDOReader.readConfiguration(path, settings);
-
-    assertThat(configuration)
-      .isNotNull()
-      .isInstanceOf(Configuration.class);
-  }
-
-  @Test
-  void testReadConfigurationWithSettings32() {
-    var path = Paths.get("src/test/resources/ext/edt/ssl_3_2");
-    var settings = MDCReadSettings.DEFAULT;
-    var configuration = MDOReader.readConfiguration(path, settings);
+  @ParameterizedTest
+  @CsvSource({
+    "src/test/resources/ext/edt/ssl_3_1, false",
+    "src/test/resources/ext/edt/ssl_3_2, false",
+    "src/test/resources/ext/edt/ssl_3_1, true",
+    "src/test/resources/ext/edt/ssl_3_2, true"
+  })
+  void testReadConfiguration(String pathString, boolean withSettings) {
+    var path = Paths.get(pathString);
+    var configuration = withSettings
+      ? MDOReader.readConfiguration(path, MDCReadSettings.DEFAULT)
+      : MDOReader.readConfiguration(path);
 
     assertThat(configuration)
       .isNotNull()
@@ -89,23 +66,15 @@ class MDOReaderTest {
   @ParameterizedTest
   @ValueSource(strings = {
     "src/test/resources/ext/edt/ssl_3_1",
-    "src/test/resources/ext/designer/ssl_3_1/src/cf"
+    "src/test/resources/ext/designer/ssl_3_1/src/cf",
+    "src/test/resources/ext/edt/ssl_3_2",
+    "src/test/resources/ext/designer/ssl_3_2/src/cf",
+    "src/test/resources/ext/edt/ssl_3_1/configuration/Configuration.mdo",
+    "src/test/resources/ext/edt/ssl_3_2/configuration/Configuration.mdo",
+    "src/test/resources/ext/designer/ssl_3_1/src/Configuration/Configuration.xml",
+    "src/test/resources/ext/designer/ssl_3_2/src/Configuration/Configuration.xml"
   })
   void testReadConfigurationDifferentSources(String pathString) {
-    var path = Paths.get(pathString);
-    var configuration = MDOReader.readConfiguration(path);
-
-    assertThat(configuration)
-      .isNotNull()
-      .isInstanceOf(Configuration.class);
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {
-    "src/test/resources/ext/edt/ssl_3_2",
-    "src/test/resources/ext/designer/ssl_3_2/src/cf"
-  })
-  void testReadConfigurationDifferentSources32(String pathString) {
     var path = Paths.get(pathString);
     var configuration = MDOReader.readConfiguration(path);
 
@@ -157,46 +126,6 @@ class MDOReaderTest {
     assertThat(externalSource)
       .isNotNull()
       .isEqualTo(ExternalReport.EMPTY);
-  }
-
-  @Test
-  void testReadConfigurationFromFile() {
-    var path = Paths.get("src/test/resources/ext/edt/ssl_3_1/configuration/Configuration.mdo");
-    var configuration = MDOReader.readConfiguration(path);
-
-    assertThat(configuration)
-      .isNotNull()
-      .isInstanceOf(Configuration.class);
-  }
-
-  @Test
-  void testReadConfigurationFromFile32() {
-    var path = Paths.get("src/test/resources/ext/edt/ssl_3_2/configuration/Configuration.mdo");
-    var configuration = MDOReader.readConfiguration(path);
-
-    assertThat(configuration)
-      .isNotNull()
-      .isInstanceOf(Configuration.class);
-  }
-
-  @Test
-  void testReadConfigurationFromDesignerFile() {
-    var path = Paths.get("src/test/resources/ext/designer/ssl_3_1/src/Configuration/Configuration.xml");
-    var configuration = MDOReader.readConfiguration(path);
-
-    assertThat(configuration)
-      .isNotNull()
-      .isInstanceOf(Configuration.class);
-  }
-
-  @Test
-  void testReadConfigurationFromDesignerFile32() {
-    var path = Paths.get("src/test/resources/ext/designer/ssl_3_2/src/Configuration/Configuration.xml");
-    var configuration = MDOReader.readConfiguration(path);
-
-    assertThat(configuration)
-      .isNotNull()
-      .isInstanceOf(Configuration.class);
   }
 
   @Test

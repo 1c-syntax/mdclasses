@@ -64,10 +64,10 @@ public class AdditionalIndexesConverter implements ReadConverter {
     return AdditionalIndexesWrapper.class.isAssignableFrom(type);
   }
 
-  private AdditionalIndexItem readIndexItem(HierarchicalStreamReader reader) {
-    String id = "";
-    String name = "";
-    String table = "";
+  private static AdditionalIndexItem readIndexItem(HierarchicalStreamReader reader) {
+    var id = "";
+    var name = "";
+    var table = "";
     var indexedFields = new ArrayList<String>();
     var additionalFields = new ArrayList<String>();
 
@@ -96,7 +96,7 @@ public class AdditionalIndexesConverter implements ReadConverter {
       .build();
   }
 
-  private List<String> readPaths(HierarchicalStreamReader reader) {
+  private static List<String> readPaths(HierarchicalStreamReader reader) {
     var paths = new ArrayList<String>();
     while (reader.hasMoreChildren()) {
       reader.moveDown();

@@ -26,8 +26,7 @@ import com.github._1c_syntax.bsl.mdo.CommonForm;
 import com.github._1c_syntax.bsl.mdo.Form;
 import com.github._1c_syntax.bsl.mdo.children.ObjectForm;
 import lombok.SneakyThrows;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Test;
+import lombok.experimental.UtilityClass;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,10 +38,11 @@ import java.util.List;
  * Загружает формы (ObjectForm из родителей + CommonForm напрямую),
  * обходит их FormData и сохраняет JSON-фикстуры.
  * <p>
- * Запуск: снять @Disabled и выполнить тест GenerateFormDataFixtures.
+ * Запускается вручную как обычное java-приложение (метод {@link #main(String[])}) с classpath тестов,
+ * например из IDE. В обычный прогон тестов не входит.
  */
-@Disabled
-class GenerateFormDataFixtures {
+@UtilityClass
+public class GenerateFormDataFixtures {
 
   private static final Path FIXTURES_BASE = Fixtures.FIXTURES_PATH;
   private static List<PackParent> parents() {
@@ -97,9 +97,8 @@ class GenerateFormDataFixtures {
     );
   }
 
-  @Test
   @SneakyThrows
-  void generateAll() {
+  public static void main(String[] args) {
     // ObjectForm (children)
     for (var pp : parents()) {
       var parent = Fixtures.get(pp.pack, pp.parentRef, true);

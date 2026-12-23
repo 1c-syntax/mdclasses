@@ -126,12 +126,12 @@ public class ManagedFormData implements FormData {
     return Collections.unmodifiableMap(result);
   }
 
-  private void putFlattened(Map<String, FormAttribute> map, String prefix, FormAttribute attr) {
+  private static void putFlattened(Map<String, FormAttribute> map, String prefix, FormAttribute attr) {
     map.put(prefix, attr);
     attr.getColumns().forEach((FormAttribute col) -> {
       var colName = col.getName();
       // дополнительные колонки имеют полное имя (путь к табличной части)
-      var key = colName.contains(".") ? colName : prefix + "." + colName;
+      var key = colName.contains(".") ? colName : (prefix + "." + colName);
       putFlattened(map, key, col);
     });
   }

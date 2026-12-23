@@ -196,7 +196,7 @@ public class EDTReader implements MDReader {
       }
 
       if (!path.toFile().exists()
-        && (MDOType.INTERFACE.equals(typeValue) || MDOType.STYLE.equals(typeValue))) {
+        && (typeValue == MDOType.INTERFACE || typeValue == MDOType.STYLE)) {
         path = unknownMdoPath(folder, typeValue, name);
       }
 

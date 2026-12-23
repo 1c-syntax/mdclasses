@@ -41,7 +41,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -128,7 +128,7 @@ public class FormElementReaderContext extends AbstractReaderContext {
   }
 
   private static Map<FormElementType, Class<?>> fillElementClasses() {
-    Map<FormElementType, Class<?>> elementMap = new HashMap<>();
+    Map<FormElementType, Class<?>> elementMap = new EnumMap<>(FormElementType.class);
     elementMap.put(FormElementType.TABLE, FormTable.class);
     elementMap.put(FormElementType.CONTEXT_MENU, FormContextMenu.class);
     elementMap.put(FormElementType.EXTENDED_TOOLTIP, FormExtendedTooltip.class);

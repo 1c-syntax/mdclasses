@@ -25,8 +25,7 @@ import com.github._1c_syntax.bsl.mdo.ChildrenOwner;
 import com.github._1c_syntax.bsl.mdo.MD;
 import com.github._1c_syntax.bsl.mdo.children.EnumValue;
 import lombok.SneakyThrows;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Test;
+import lombok.experimental.UtilityClass;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,9 +46,12 @@ import java.util.Set;
  *   <li>значения перечислений: не более 2 на пак</li>
  *   <li>вложенные атрибуты ТЧ: без ограничений</li>
  * </ul>
+ * <p>
+ * Запускается вручную как обычное java-приложение (метод {@link #main(String[])}) с classpath тестов,
+ * например из IDE. В обычный прогон тестов не входит.
  */
-@Disabled
-class GenerateChildFixtures {
+@UtilityClass
+public class GenerateChildFixtures {
 
   private static final Path FIXTURES_BASE = Fixtures.FIXTURES_PATH;
 
@@ -117,9 +119,8 @@ class GenerateChildFixtures {
     );
   }
 
-  @Test
   @SneakyThrows
-  void generateAll() {
+  public static void main(String[] args) {
     for (var pp : parents()) {
       var parent = Fixtures.get(pp.pack, pp.parentRef, true);
       if (parent == null) {

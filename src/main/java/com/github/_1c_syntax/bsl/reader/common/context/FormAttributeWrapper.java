@@ -174,8 +174,8 @@ public class FormAttributeWrapper implements FormItem, ValueTypeOwner {
    */
   public FormAttribute toFormAttribute() {
     var merged = mergeColumns(getColumns());
-    var columns = merged.stream().map(FormAttributeWrapper::toFormAttribute).toList();
-    return dispatch(columns);
+    var attributeColumns = merged.stream().map(FormAttributeWrapper::toFormAttribute).toList();
+    return dispatch(attributeColumns);
   }
 
   /**

@@ -48,19 +48,7 @@ public class AdditionalIndexesConverter implements ReadConverter {
       if (INDEX_NODE.equals(reader.getNodeName())) {
         String id = reader.getAttribute("id");
         var itemBuilder = AdditionalIndexItem.builder().id(id);
-        while (reader.hasMoreChildren()) {
-          reader.moveDown();
-          String nodeName = reader.getNodeName();
-          switch (nodeName) {
-            case NAME_NODE -> itemBuilder.name(reader.getValue());
-            case TABLE_NODE -> itemBuilder.table(reader.getValue());
-            case INDEXED_FIELDS_NODE -> readFields(reader, itemBuilder, true);
-            case ADDITIONAL_FIELDS_NODE -> readFields(reader, itemBuilder, false);
-            default -> {
-            }
-          }
-          reader.moveUp();
-        }
+        readIndex(reader, itemBuilder);
         builder.index(itemBuilder.build());
       }
       reader.moveUp();
@@ -73,9 +61,26 @@ public class AdditionalIndexesConverter implements ReadConverter {
     return AdditionalIndexesWrapper.class.isAssignableFrom(type);
   }
 
-  private void readFields(HierarchicalStreamReader reader,
-                          AdditionalIndexItem.AdditionalIndexItemBuilder itemBuilder,
-                          boolean indexed) {
+  private static void readIndex(HierarchicalStreamReader reader,
+                                AdditionalIndexItem.AdditionalIndexItemBuilder itemBuilder) {
+    while (reader.hasMoreChildren()) {
+      reader.moveDown();
+      String nodeName = reader.getNodeName();
+      switch (nodeName) {
+        case NAME_NODE -> itemBuilder.name(reader.getValue());
+        case TABLE_NODE -> itemBuilder.table(reader.getValue());
+        case INDEXED_FIELDS_NODE -> readFields(reader, itemBuilder, true);
+        case ADDITIONAL_FIELDS_NODE -> readFields(reader, itemBuilder, false);
+        default -> {
+        }
+      }
+      reader.moveUp();
+    }
+  }
+
+  private static void readFields(HierarchicalStreamReader reader,
+                                 AdditionalIndexItem.AdditionalIndexItemBuilder itemBuilder,
+                                 boolean indexed) {
     while (reader.hasMoreChildren()) {
       reader.moveDown();
       if (FIELD_NODE.equals(reader.getNodeName())) {

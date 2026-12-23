@@ -29,6 +29,7 @@ import com.github._1c_syntax.bsl.reader.common.xstream.ExtendXStream;
 import com.github._1c_syntax.bsl.reader.common.xstream.ReadConverter;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -38,6 +39,7 @@ import java.nio.file.Files;
  * Определяет тип по наличию строки {@code ConfigurationExtensionPurpose} в файле
  */
 @DesignerConverter
+@Slf4j
 public class ConfigurationConverter implements ReadConverter {
 
   @Override
@@ -62,9 +64,11 @@ public class ConfigurationConverter implements ReadConverter {
    * Проверяет наличие строки ConfigurationExtensionPurpose в файле
    */
   private static boolean hasExtensionMarker(HierarchicalStreamReader reader) {
-    try (var lines = Files.lines(ExtendXStream.getCurrentPath(reader))) {
+    var path = ExtendXStream.getCurrentPath(reader);
+    try (var lines = Files.lines(path)) {
       return lines.anyMatch(line -> line.contains("ConfigurationExtensionPurpose"));
     } catch (IOException e) {
+      LOGGER.warn("Can't check extension purpose marker in '{}' (treated as regular Configuration)", path, e);
       return false;
     }
   }

@@ -30,15 +30,15 @@ import java.nio.file.Path;
  * Для возможности сохранять в фикстурах пути относительно рабочего каталога
  */
 public class TestURIConverter extends URIConverter {
-  private final static String WOKRDIR = Path.of("", "").toUri().getPath();
-  private final static String DESIGNERDIR = Path.of("ext", "designer").toString();
-  private final static String EDTDIR = Path.of("ext", "edt").toString();
-  private final static String DESIGNERCFDIR = Path.of("src", "cf").toString();
-  private final static String EDTCFDIR = Path.of("configuration", "src").toString();
-  private final static String DESIGNEREPFDIR = Path.of("src", "epf").toString();
-  private final static String DESIGNERERFDIR = Path.of("src", "erf").toString();
-  private final static String EDTEPFDIR = Path.of("src", "ExternalDataProcessors").toString();
-  private final static String EDTERFDIR = Path.of("src", "ExternalReports").toString();
+  private static final String WORKDIR = Path.of("", "").toUri().getPath();
+  private static final String DESIGNERDIR = Path.of("ext", "designer").toString();
+  private static final String EDTDIR = Path.of("ext", "edt").toString();
+  private static final String DESIGNERCFDIR = Path.of("src", "cf").toString();
+  private static final String EDTCFDIR = Path.of("configuration", "src").toString();
+  private static final String DESIGNEREPFDIR = Path.of("src", "epf").toString();
+  private static final String DESIGNERERFDIR = Path.of("src", "erf").toString();
+  private static final String EDTEPFDIR = Path.of("src", "ExternalDataProcessors").toString();
+  private static final String EDTERFDIR = Path.of("src", "ExternalReports").toString();
 
   @Override
   public String toString(Object obj) {
@@ -48,7 +48,7 @@ public class TestURIConverter extends URIConverter {
         .replace("%D0%98%CC%86", "_")
         .replace("%D0%B8%CC%86", "_"))
       .getPath()
-      .replace(WOKRDIR, "")
+      .replace(WORKDIR, "")
       .replace(EDTDIR, "")
       .replace(DESIGNERDIR, "")
       .replace(DESIGNERCFDIR, "")

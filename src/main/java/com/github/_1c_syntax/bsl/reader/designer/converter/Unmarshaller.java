@@ -150,7 +150,9 @@ public class Unmarshaller {
       var field = DYNAMIC_LIST_SETTINGS_REMAPPING.get(name);
       if (field != null) {
         var fieldClass = readerContext.fieldType(field);
-        readerContext.setValue(field, ExtendXStream.readValue(context, fieldClass));
+        if (fieldClass != null) {
+          readerContext.setValue(field, ExtendXStream.readValue(context, fieldClass));
+        }
       } else if (LIST_SETTINGS_NODE.equals(name)) {
         DataCompositionFields.collect(reader)
           .forEach(value -> readerContext.setValue(SETTINGS_FIELDS_FIELD, value));

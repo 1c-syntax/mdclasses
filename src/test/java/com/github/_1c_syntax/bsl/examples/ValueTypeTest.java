@@ -75,7 +75,7 @@ public class ValueTypeTest {
 
         var numberQualifiers = (NumberQualifiers) qualifier;
         assertThat(numberQualifiers.getPrecision()).isEqualTo(10);
-        assertThat(numberQualifiers.getScale()).isEqualTo(0);
+        assertThat(numberQualifiers.getScale()).isZero();
         assertThat(numberQualifiers.isNonNegative()).isFalse();
       }
     }

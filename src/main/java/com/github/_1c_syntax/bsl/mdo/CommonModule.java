@@ -78,7 +78,7 @@ public class CommonModule implements MDObject, Module, ModuleOwner {
   List<Module> modules = Collections.emptyList();
 
   public List<Module> getModules() {
-    if (modules.isEmpty() || modules.size() == 1 && Objects.equals(modules.getFirst().getUri(), uri)) {
+    if (modules.isEmpty() || (modules.size() == 1 && Objects.equals(modules.getFirst().getUri(), uri))) {
       return List.of(this);
     }
     return modules;

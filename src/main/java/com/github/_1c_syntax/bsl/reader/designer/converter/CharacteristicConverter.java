@@ -26,15 +26,18 @@ import com.github._1c_syntax.bsl.reader.common.xstream.ReadConverter;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Конвертер для чтения характеристик из Designer формата
  */
 @DesignerConverter
+@Slf4j
 public class CharacteristicConverter implements ReadConverter {
 
   private static final String CHARACTERISTIC_NODE = "Characteristic";
@@ -82,20 +85,10 @@ public class CharacteristicConverter implements ReadConverter {
       reader.moveDown();
       var node = reader.getNodeName();
       switch (node) {
-        case CHARACTERISTIC_TYPES_NODE -> {
-          var from = reader.getAttribute(FROM_ATTRIBUTE_NAME);
-          if (from != null) {
-            builder.characteristicTypes(safeCreateRef(from));
-          }
-          readFields(reader, builder);
-        }
-        case CHARACTERISTIC_VALUES_NODE -> {
-          var from = reader.getAttribute(FROM_ATTRIBUTE_NAME);
-          if (from != null) {
-            builder.characteristicValues(safeCreateRef(from));
-          }
-          readFields(reader, builder);
-        }
+        case CHARACTERISTIC_TYPES_NODE ->
+          readFromRefNode(reader, builder, builder::characteristicTypes);
+        case CHARACTERISTIC_VALUES_NODE ->
+          readFromRefNode(reader, builder, builder::characteristicValues);
         default -> {
           // no-op
         }
@@ -103,6 +96,16 @@ public class CharacteristicConverter implements ReadConverter {
       reader.moveUp();
     }
     return builder.build();
+  }
+
+  private static void readFromRefNode(HierarchicalStreamReader reader,
+                                      Characteristic.CharacteristicBuilder builder,
+                                      Consumer<MdoReference> setter) {
+    var from = reader.getAttribute(FROM_ATTRIBUTE_NAME);
+    if (from != null) {
+      setter.accept(safeCreateRef(from));
+    }
+    readFields(reader, builder);
   }
 
   private static void readFields(HierarchicalStreamReader reader,
@@ -135,6 +138,7 @@ public class CharacteristicConverter implements ReadConverter {
     try {
       return MdoReference.create(value);
     } catch (IllegalArgumentException e) {
+      LOGGER.warn("Can't create reference '{}' (skipped)", value);
       return MdoReference.EMPTY;
     }
   }

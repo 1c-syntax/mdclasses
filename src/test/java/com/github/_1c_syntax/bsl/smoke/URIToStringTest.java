@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class URIToStringTest {
 
   private static final String OS = System.getProperty("os.name").toLowerCase();
-  private static final String JDKVersion = System.getProperty("java.version").toLowerCase();
+  private static final String JDK_VERSION = System.getProperty("java.version").toLowerCase();
 
   @ParameterizedTest
   @CsvSource(
@@ -78,6 +78,6 @@ class URIToStringTest {
   }
 
   private static boolean isJDKOv20() {
-    return JDKVersion.compareTo("20") > 0;
+    return JDK_VERSION.compareTo("20") > 0;
   }
 }
