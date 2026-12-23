@@ -653,6 +653,16 @@ class UpdateEngine {
     if (detect.compositionChanged() || containerOwnedFileChanged) {
       var freshContainer = MDOReader.readConfiguration(root, state.getReadSettings());
       if (container instanceof Configuration cfg) {
+        // несовпадение вида: отслеживаемый дескриптор заменён дескриптором
+        // другого вида — публикация детей чужого состава под идентичностью
+        // старого контейнера недопустима (гибрид): отказ с ранним выходом до
+        // фазы публикации — модель нетронута, маркеры сохранены, повтор
+        // обновления возможен
+        if (freshContainer instanceof ConfigurationExtension) {
+          errors.add(new UpdateReport.Error(compositionFile, null,
+            "Файл конфигурации описывает контейнер другого типа: " + compositionFile));
+          return UpdateReport.of(List.of(), List.copyOf(errors));
+        }
         // сбой полного чтения возвращает сентинел Configuration.EMPTY:
         // копирование его пустого заголовка стёрло бы данные контейнера
         if (freshContainer instanceof Configuration freshCfg && freshContainer != Configuration.EMPTY) {
@@ -666,6 +676,15 @@ class UpdateEngine {
             "Не удалось перечитать заголовок контейнера: " + compositionFile));
         }
       } else if (container instanceof ConfigurationExtension ext) {
+        // несовпадение вида (обратное направление): дескриптор расширения
+        // заменён дескриптором базовой конфигурации. Сбой чтения даёт
+        // сентинел Configuration.EMPTY — он несовпадением вида не считается
+        // (поведение прежнего отказа заголовка сохраняется)
+        if (freshContainer instanceof Configuration && freshContainer != Configuration.EMPTY) {
+          errors.add(new UpdateReport.Error(compositionFile, null,
+            "Файл конфигурации описывает контейнер другого типа: " + compositionFile));
+          return UpdateReport.of(List.of(), List.copyOf(errors));
+        }
         if (freshContainer instanceof ConfigurationExtension freshExt) {
           ext.copyHeaderFrom(freshExt); // package-метод: скаляры через сеттеры
           refreshInlineLanguages(freshExt.getLanguages(), delta, container);

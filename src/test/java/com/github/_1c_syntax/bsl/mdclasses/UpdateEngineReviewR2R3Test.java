@@ -32,6 +32,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,6 +59,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * в файле конфигурации) обновляются при перечитывании контейнера: данные
  * языка свежие после {@code update()}, идентичность неизменённого языка
  * сохранена.
+ * Фикс 6 (R3 major): отказ проверки типа контейнера блокирует публикацию
+ * детей: при несовпадении вида свежепрочитанного контейнера и контейнера-
+ * владельца обновление завершается ошибкой ДО фазы публикации — дети
+ * чужого состава не устанавливаются, модель нетронута, маркеры сохранены
+ * (повтор возможен).
  * Мутации ФС — только на копиях фикстур в {@code @TempDir}.
  */
 class UpdateEngineReviewR2R3Test {
@@ -373,6 +379,79 @@ class UpdateEngineReviewR2R3Test {
     assertThat(ext.getNamePrefix()).isEqualTo("Расш1Новый_");
     assertThat(ext.findChild(LANGUAGE_REF)).containsSame(oldLanguage);
     assertThat(((Language) oldLanguage).getLanguageCode()).isEqualTo("ru");
+  }
+
+  // ==================== фикс 6 (R3 major): отказ по типу не публикует детей ====================
+
+  @Test
+  void updateRefusesKindMismatchWithoutPublishingChildren(@TempDir Path tempDir) throws IOException {
+    // given: отслеживаемая Designer-конфигурация; её дескриптор по тому же
+    // пути заменён валидным дескриптором расширения Designer (маркер
+    // ConfigurationExtensionPurpose): проверка формата проходит, полное
+    // чтение возвращает расширение
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(configuration.getChildren());
+    var oldCatalog = findCatalog(configuration);
+    var compositionFile = root.resolve("Configuration.xml");
+    var compositionMarkerBefore = configuration.getSourceState().markerOf(compositionFile);
+    var extensionDescriptor = Path.of(
+      "src", "test", "resources", "ext", "designer", "mdclasses_ext", "src", "cf", "Configuration.xml");
+    Files.copy(extensionDescriptor, compositionFile, StandardCopyOption.REPLACE_EXISTING);
+
+    // when: update() — проверка типа отклоняет заголовок другого вида
+    var report = configuration.update();
+
+    // then: ошибка в отчёте; дети чужого состава НЕ опубликованы под
+    // идентичностью старого контейнера; модель нетронута, изменения не
+    // репортятся (ранний выход до фазы публикации), маркер файла состава
+    // сохранён — повторный update() возможен
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors())
+      .anySatisfy(error -> {
+        assertThat(error.path()).isEqualTo(compositionFile);
+        assertThat(error.message()).contains("другого типа");
+      });
+    assertThat(configuration.getChildren()).hasSize(childrenBefore.size());
+    for (var i = 0; i < childrenBefore.size(); i++) {
+      assertThat(configuration.getChildren().get(i)).isSameAs(childrenBefore.get(i));
+    }
+    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+    assertThat(configuration.getSourceState().markerOf(compositionFile)).isEqualTo(compositionMarkerBefore);
+  }
+
+  @Test
+  void updateRefusesReverseKindMismatchWithoutPublishingChildren(@TempDir Path tempDir) throws IOException {
+    // given: отслеживаемое EDT-расширение; его дескриптор заменён валидным
+    // дескриптором базовой конфигурации EDT (без xsi:type расширения):
+    // полное чтение возвращает Configuration вместо ConfigurationExtension
+    var root = copyExtensionFixture(tempDir);
+    var ext = (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(ext.getChildren());
+    var oldLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
+    var compositionFile = root.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    var baseDescriptor = EDT_CONFIGURATION_FIXTURE
+      .resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    Files.copy(baseDescriptor, compositionFile, StandardCopyOption.REPLACE_EXISTING);
+
+    // when: update() — проверка типа отклоняет заголовок другого вида
+    var report = ext.update();
+
+    // then: ошибка в отчёте; дети чужого состава не опубликованы; модель
+    // нетронута (идентичность детей и языка сохранена)
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors())
+      .anySatisfy(error -> {
+        assertThat(error.path()).isEqualTo(compositionFile);
+        assertThat(error.message()).contains("другого типа");
+      });
+    assertThat(ext.getChildren()).hasSize(childrenBefore.size());
+    for (var i = 0; i < childrenBefore.size(); i++) {
+      assertThat(ext.getChildren().get(i)).isSameAs(childrenBefore.get(i));
+    }
+    assertThat(ext.findChild(LANGUAGE_REF)).containsSame(oldLanguage);
   }
 
   private static Path copyExtensionFixture(Path tempDir) throws IOException {
