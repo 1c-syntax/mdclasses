@@ -45,6 +45,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -368,11 +369,20 @@ public final class Solution implements CF {
     // маркеры из состояний контейнеров (обновление контейнера сверяет их:
     // применённые — свежие, подвешенные — прежние); файлы вне корней контейнеров
     // — «увиденные» (свежий маркер); новый файл под контейнером с неприменёнными
-    // данными маркера не получает — следующий update() обнаружит его заново
+    // данными маркера не получает — следующий update() обнаружит его заново.
+    // Маркеры состояний контейнеров наследуются полностью, включая подвешенные
+    // маркеры файлов, исчезнувших с диска: свежий обход дерева их не видит, а
+    // снимок решения не имеет права их терять — иначе следующий update() не
+    // повторит попытку обновления такого файла
     try {
       var freshState = SourceState.capture(sourceState.getRoot(), sourceState.getReadSettings());
       var containerStates = containerStates(composition);
       var newMarkers = new HashMap<Path, SourceState.FileMarker>();
+      // корень от неглубокого к глубокому: для одного файла маркер глубокого
+      // корня перезаписывает маркер неглубокого
+      containerStates.stream()
+        .sorted(Comparator.comparingInt(state -> state.getRoot().getNameCount()))
+        .forEach(state -> newMarkers.putAll(state.getMarkers()));
       for (var entry : freshState.getMarkers().entrySet()) {
         var file = entry.getKey();
         var ownerState = containerStates.stream()
