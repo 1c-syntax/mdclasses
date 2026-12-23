@@ -42,8 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Фаза применения {@link UpdateEngine} + публичный метод
- * {@code Configuration.update(Collection<Path>)}.
+ * Фаза применения {@link UpdateEngine} + публичные методы
+ * {@code Configuration.update(Collection<Path>)} / {@code Configuration.forceUpdate()}.
  * <p>
  * Кейсы: (1) мутация объекта → типизированный геттер и findChild отдают НОВЫЙ экземпляр;
  * (2) неизменённые объекты — те же экземпляры (идентичность сохраняется);
@@ -53,7 +53,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * (6) битый XML — ошибка в отчёте, модель нетронута (старый экземпляр сохранён,
  * RELOADED/DELETED для битого объекта нет);
  * (7) изменение файла конфигурации — заголовок свежий, идентичность контейнера
- * сохранена, RELOADED контейнера в отчёте.
+ * сохранена, RELOADED контейнера в отчёте;
+ * (8) новый файл модуля без маркера: обнаруживается обходом дерева при update(),
+ * файл получает маркер и маппинг «файл → владелец»; явный список с новым путём —
+ * полное перечитывание, владелец резолвится по свежему маппингу;
+ * (9) файл модуля контейнера: список модулей обновляется перечитыванием
+ * конфигурации; принудительное обновление переносит свежий список модулей.
  * Мутации ФС — только на копиях designer-фикстура в {@code @TempDir}.
  */
 class ConfigurationUpdateTest {
@@ -445,6 +450,54 @@ class ConfigurationUpdateTest {
   }
 
   @Test
+  void updateDetectsAddedObjectModuleFileByTreeWalk(@TempDir Path tempDir) throws IOException {
+    // given: новый файл модуля в Ext каталога — ни один захваченный файл
+    // и состав не меняются
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldCatalog = findCatalog(configuration);
+    var newModule = root.resolve("Catalogs").resolve("Справочник1").resolve("Ext").resolve("ObjectModule.bsl");
+    Files.writeString(newModule, "// Новый модуль объекта\n");
+
+    // when: update() БЕЗ аргументов — файл без маркера обнаруживается обходом дерева
+    var report = configuration.update();
+
+    // then: RELOADED владельца, модули свежие (.bsl приоритетнее .bin), ошибок нет
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).containsExactly(
+      new UpdateReport.Change(MdoReference.create(MDOType.CATALOG, "Справочник1"), UpdateReport.Kind.RELOADED));
+    var freshCatalog = findCatalog(configuration);
+    assertThat(freshCatalog).isNotSameAs(oldCatalog);
+    assertThat(freshCatalog.getModules())
+      .anyMatch(module -> module.getUri().toString().endsWith("ObjectModule.bsl"));
+
+    // и: новый файл получил маркер и маппинг «файл → владелец»
+    assertThat(configuration.getSourceState().isCurrent(newModule)).isTrue();
+    assertThat(configuration.getSourceState().ownerOf(newModule))
+      .contains(MdoReference.create(MDOType.CATALOG, "Справочник1"));
+  }
+
+  @Test
+  void updateWithExplicitAddedModulePathResolvesOwnerByFreshComposition(@TempDir Path tempDir) throws IOException {
+    // given: файл модуля, не захваченный при чтении (в маппинге состава отсутствует)
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldCatalog = findCatalog(configuration);
+    var newModule = root.resolve("Catalogs").resolve("Справочник1").resolve("Ext").resolve("ObjectModule.bsl");
+    Files.writeString(newModule, "// Новый модуль объекта\n");
+
+    // when: явный список с неизвестным путём — полное перечитывание,
+    // владелец резолвится по свежему маппингу
+    var report = configuration.update(List.of(newModule));
+
+    // then: путь сохранён в изменённых, владелец перечитан — RELOADED без ошибок
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).containsExactly(
+      new UpdateReport.Change(MdoReference.create(MDOType.CATALOG, "Справочник1"), UpdateReport.Kind.RELOADED));
+    assertThat(findCatalog(configuration)).isNotSameAs(oldCatalog);
+  }
+
+  @Test
   void updateNoArgsDetectsDeletedObjectAndRemovesMarker(@TempDir Path tempDir) throws IOException {
     // given: файл объекта удалён из копии И запись убрана из состава
     // (образец — кейс (d) UpdateEngineDeltaTest)
@@ -589,6 +642,52 @@ class ConfigurationUpdateTest {
       assertThat(error.message()).contains("Контейнер не читался с диска"));
     assertThat(report.getChanges()).isEmpty();
     assertThat(Configuration.EMPTY.getChildren()).isEmpty();
+  }
+
+  // ==================== модули контейнера ====================
+
+  @Test
+  void updateRefreshesContainerModulesOnContainerModuleFileChange(@TempDir Path tempDir) throws IOException {
+    // given: модули контейнера не принадлежат дочернему объекту в маппинге
+    // состава — список модулей обновляется только перечитыванием конфигурации
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    assertThat(configuration.getModules()).isNotEmpty();
+    var sessionModule = root.resolve("Ext").resolve("SessionModule.bsl");
+    assertThat(Files.isRegularFile(sessionModule)).isTrue();
+
+    // when: файл модуля контейнера удалён
+    Files.delete(sessionModule);
+    var report = configuration.update();
+
+    // then: контейнер перечитан, список модулей свежий, изменение контейнера зарепорчено
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).contains(
+      new UpdateReport.Change(
+        MdoReference.create(MDOType.CONFIGURATION, "Конфигурация"), UpdateReport.Kind.RELOADED));
+    assertThat(configuration.getModules())
+      .noneMatch(module -> module.getUri().toString().endsWith("SessionModule.bsl"));
+
+    // и: маркер исчезнувшего файла модуля удалён
+    assertThat(configuration.getSourceState().getMarkers()).doesNotContainKey(sessionModule);
+  }
+
+  @Test
+  void forceUpdateRefreshesContainerModules(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var sessionModule = root.resolve("Ext").resolve("SessionModule.bsl");
+    Files.delete(sessionModule);
+
+    // when: принудительное обновление — конфигурация перечитывается целиком,
+    // подмена заголовка переносит свежий список модулей
+    var report = configuration.forceUpdate();
+
+    // then: список модулей свежий
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(configuration.getModules())
+      .noneMatch(module -> module.getUri().toString().endsWith("SessionModule.bsl"));
   }
 
   private static Path copyDesignerFixture(Path tempDir) throws IOException {

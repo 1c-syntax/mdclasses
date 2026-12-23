@@ -53,13 +53,25 @@ import static org.assertj.core.api.Assertions.assertThat;
  * без аргументов даёт пустой отчёт; (d) путь вне корня контейнера — Error в
  * отчёте, модель и метаданные чтения нетронуты; (e) исчезновение файла объекта
  * без изменения состава файла конфигурации — ошибка перечитывания сохраняется
- * (реальная несогласованность).
- * Мутации ФС — только на копиях designer-фикстура в {@code @TempDir}.
+ * (реальная несогласованность); (f) подвешенные маркеры при упавшем
+ * перечитывании: битый дескриптор даёт ошибку, маркер не продвигается до битого
+ * файла, восстановление файла триггерит перечитывание; (g) явное обновление
+ * файла конфигурации не публикует маркеры неповерхших объектов — последующий
+ * автоматический {@code update()} обнаруживает правку; (h) исчезновение дескриптора
+ * при изменении заголовка — владелец исчезнувшего файла резолвится по прежнему
+ * маппингу, перечитывание завершается ошибкой, модель нетронута; (i) расхождение
+ * формата исходников (файл формата Designer в EDT-конфигурации) — критическая
+ * ошибка, модель нетронута.
+ * Мутации ФС — только на копиях фикстур (designer cf / EDT configuration)
+ * в {@code @TempDir}.
  */
 class ConfigurationUpdateEdgeCasesTest {
 
   private static final Path DESIGNER_CF_FIXTURE =
     Path.of("src", "test", "resources", "ext", "designer", "mdclasses", "src", "cf");
+
+  private static final Path EDT_CONFIGURATION_FIXTURE =
+    Path.of("src", "test", "resources", "ext", "edt", "mdclasses", "configuration");
 
   // ==================== (a) переименование объекта ====================
 
@@ -285,6 +297,149 @@ class ConfigurationUpdateEdgeCasesTest {
 
     // и: модель сохраняет старый экземпляр
     assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+  }
+
+  // ==================== (f) подвешенные маркеры при упавшем перечитывании ====================
+
+  @Test
+  void updateKeepsSuspendedMarkerWhenReloadFailed(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
+    var markerBefore = configuration.getSourceState().markerOf(objectFile);
+    assertThat(markerBefore).isNotNull();
+
+    // when: битый XML объекта — перечитывание завершается ошибкой
+    Files.writeString(objectFile, "<MetaDataObject>\n\t<Catalog>\n\t\t<Name>Справочник1</Name>");
+    var report = configuration.update();
+
+    // then: ошибка в отчёте; маркер ПОДВЕШЕН (прежний), а не продвинут до битого
+    // файла: публикация свежего маркера поглотила бы изменение
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(configuration.getSourceState().markerOf(objectFile)).isEqualTo(markerBefore);
+  }
+
+  @Test
+  void updateAfterDescriptorRestorationTriggersReload(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
+    var originalText = Files.readString(objectFile);
+    var markerBefore = configuration.getSourceState().markerOf(objectFile);
+
+    // when (1): дескриптор каталога исчез, запись в составе сохранена —
+    // перечитывание падает с ошибкой, маркер подвешен
+    Files.delete(objectFile);
+    var failedReport = configuration.update();
+
+    assertThat(failedReport.hasErrors()).isTrue();
+    assertThat(failedReport.getErrors()).singleElement().satisfies(error ->
+      assertThat(error.message()).contains("Не удалось перечитать объект"));
+    assertThat(configuration.getSourceState().markerOf(objectFile)).isEqualTo(markerBefore);
+
+    // when (2): файл восстановлен — подвешенный маркер расходится с диском,
+    // обновление детектит файл и перечитывает объект
+    Files.writeString(objectFile, originalText);
+    var report = configuration.update();
+
+    // then: RELOADED без ошибок, маркер свежий
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).containsExactly(
+      new UpdateReport.Change(MdoReference.create(MDOType.CATALOG, "Справочник1"), UpdateReport.Kind.RELOADED));
+    assertThat(configuration.getSourceState().isCurrent(objectFile)).isTrue();
+  }
+
+  @Test
+  void updateWithDeletedDescriptorAndChangedHeaderReportsReloadError(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(configuration.getChildren());
+    var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
+
+    // when: дескриптор каталога исчез + изменён заголовок конфигурации
+    Files.delete(objectFile);
+    var compositionFile = root.resolve("Configuration.xml");
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("<Name>Конфигурация</Name>", "<Name>НоваяКонфигурация</Name>"));
+    var report = configuration.update();
+
+    // then: владелец исчезнувшего файла резолвится по прежнему маппингу
+    // (свежий обход видит только существующие файлы), объект в составе —
+    // перечитывание завершается ошибкой, а не молчаливым переиспользованием
+    assertThat(report.getErrors()).singleElement().satisfies(error -> {
+      assertThat(error.mdoReference()).isEqualTo(MdoReference.create(MDOType.CATALOG, "Справочник1"));
+      assertThat(error.message()).contains("Не удалось перечитать объект");
+    });
+
+    // и: модель нетронута — дети те же экземпляры (старый каталог сохранён)
+    assertModelUntouched(configuration, childrenBefore);
+  }
+
+  @Test
+  void updateKeepsMarkersForUnreloadedObjectOnExplicitCompositionUpdate(@TempDir Path tempDir) throws IOException {
+    // given: изменены каталог и заголовок конфигурации, но в явном списке
+    // только файл конфигурации
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldCatalog = findCatalog(configuration);
+    assertThat(oldCatalog.isHierarchical()).isFalse();
+    var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
+    Files.writeString(objectFile, Files.readString(objectFile)
+      .replace("<Hierarchical>false</Hierarchical>", "<Hierarchical>true</Hierarchical>"));
+    var compositionFile = root.resolve("Configuration.xml");
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("<Name>Конфигурация</Name>", "<Name>НоваяКонфигурация</Name>"));
+    var objectMarkerBefore = configuration.getSourceState().markerOf(objectFile);
+
+    // when (1): явное обновление только файла конфигурации — каталог
+    // не перечитывается (экземпляр переиспользован)
+    var firstReport = configuration.update(List.of(compositionFile));
+
+    // then: заголовок свежий, каталог — СТАРЫЙ экземпляр; маркер файла каталога
+    // ПОДВЕШЕН (прежний): публикация свежего маркера заблокировала бы обнаружение
+    // правки при следующем автоматическом update()
+    assertThat(firstReport.hasErrors()).isFalse();
+    assertThat(configuration.getName()).isEqualTo("НоваяКонфигурация");
+    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+    assertThat(findCatalog(configuration).isHierarchical()).isFalse();
+    assertThat(configuration.getSourceState().markerOf(objectFile)).isEqualTo(objectMarkerBefore);
+
+    // when (2): автоматическое обновление — подвешенный маркер расходится с диском
+    var secondReport = configuration.update();
+
+    // then: правка каталога обнаружена и применена
+    assertThat(secondReport.hasErrors()).isFalse();
+    assertThat(secondReport.getChanges()).contains(
+      new UpdateReport.Change(MdoReference.create(MDOType.CATALOG, "Справочник1"), UpdateReport.Kind.RELOADED));
+    var freshCatalog = findCatalog(configuration);
+    assertThat(freshCatalog).isNotSameAs(oldCatalog);
+    assertThat(freshCatalog.isHierarchical()).isTrue();
+  }
+
+  // ==================== (i) расхождение формата исходников ====================
+
+  @Test
+  void updateRejectsForeignFormatContamination(@TempDir Path tempDir) throws IOException {
+    // given: EDT-конфигурация — формат зафиксирован при чтении
+    var root = tempDir.resolve("configuration");
+    PathUtils.copyDirectory(EDT_CONFIGURATION_FIXTURE, root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(configuration.getChildren());
+
+    // when: в корень добавлен файл формата Designer — live-детект отдаёт
+    // предпочтение Designer, расхождение с зафиксированным форматом
+    Files.writeString(root.resolve("Configuration.xml"), "<MetaDataObject/>");
+    var report = configuration.update();
+
+    // then: критическая ошибка — расхождение форматов; модель нетронута
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getErrors()).singleElement().satisfies(error ->
+      assertThat(error.message()).contains("не совпадает"));
+    assertThat(report.getChanges()).isEmpty();
+    assertModelUntouched(configuration, childrenBefore);
   }
 
   private static Path copyDesignerFixture(Path tempDir) throws IOException {
