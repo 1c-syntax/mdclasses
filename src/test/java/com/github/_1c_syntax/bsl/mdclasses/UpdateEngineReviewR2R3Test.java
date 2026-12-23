@@ -49,6 +49,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * EDT {@code src/Configuration/MobileApplicationContent.scc}) распознаны
  * как файлы контейнера: данные обновляются перечитыванием контейнера
  * до публикации маркера файла.
+ * Фикс 4 (R2 #5030349134): владелец переносится в новое состояние
+ * SourceState для файлов с сохранёнными (подвешенными) маркерами:
+ * повторное обновление резолвит владельца исчезнувшего дескриптора
+ * и повторно репортит сбой перечитывания.
  * Мутации ФС — только на копиях фикстур в {@code @TempDir}.
  */
 class UpdateEngineReviewR2R3Test {
@@ -271,6 +275,48 @@ class UpdateEngineReviewR2R3Test {
       new UpdateReport.Change(configuration.getMdoReference(), UpdateReport.Kind.RELOADED));
     assertThat(configuration.getStandaloneContent().getExchangePeriod()).isEqualTo(600);
     assertThat(configuration.getSourceState().isCurrent(contentFile)).isTrue();
+  }
+
+  // ==================== фикс 4: перенос владельцев подвешенных маркеров ====================
+
+  @Test
+  void updateRetryReportsReloadFailureAgainWhileDescriptorMissing(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldCatalog = findCatalog(configuration);
+    var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
+    var markerBefore = configuration.getSourceState().markerOf(objectFile);
+    assertThat(markerBefore).isNotNull();
+
+    // when (1): дескриптор объекта исчез + изменён заголовок конфигурации —
+    // владелец исчезнувшего файла резолвится по прежнему маппингу,
+    // перечитывание завершается ошибкой, маркер подвешен
+    Files.delete(objectFile);
+    var compositionFile = root.resolve("Configuration.xml");
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("<Name>Конфигурация</Name>", "<Name>НоваяКонфигурация</Name>"));
+    var firstReport = configuration.update();
+    assertThat(firstReport.hasErrors()).isTrue();
+    assertThat(firstReport.getErrors()).anySatisfy(error -> {
+      assertThat(error.mdoReference()).isEqualTo(CATALOG_REF);
+      assertThat(error.message()).contains("Не удалось перечитать объект");
+    });
+    assertThat(configuration.getSourceState().markerOf(objectFile)).isEqualTo(markerBefore);
+
+    // when (2): повторное обновление — дескриптор по-прежнему отсутствует
+    var retryReport = configuration.update();
+
+    // then: сбой перечитывания зарепорчен ПОВТОРНО (не забыт): владелец
+    // перенесён для подвешенного маркера, резолвится по прежнему маппингу,
+    // маркер остаётся подвешенным, объект — старый экземпляр
+    assertThat(retryReport.hasErrors()).isTrue();
+    assertThat(retryReport.getErrors()).anySatisfy(error -> {
+      assertThat(error.mdoReference()).isEqualTo(CATALOG_REF);
+      assertThat(error.message()).contains("Не удалось перечитать объект");
+    });
+    assertThat(configuration.getSourceState().markerOf(objectFile)).isEqualTo(markerBefore);
+    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
   }
 
   private static Path copyDesignerFixture(Path tempDir) throws IOException {

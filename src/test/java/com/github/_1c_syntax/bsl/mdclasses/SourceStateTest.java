@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -158,6 +159,30 @@ class SourceStateTest {
     assertThat(updated.markerOf(otherFile)).isEqualTo(state.markerOf(otherFile));
     // другой файл остаётся «изменённым»
     assertThat(updated.isCurrent(otherFile)).isFalse();
+  }
+
+  @Test
+  void withMarkersAndOwnersReplacesBothMapsAndPreservesRest(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyDesignerFixture(tempDir);
+    var state = SourceState.capture(root, MDCReadSettings.DEFAULT);
+    var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
+    var otherFile = root.resolve("Documents").resolve("Документ1.xml");
+    var documentRef = MdoReference.create(MDOType.DOCUMENT, "Документ1");
+
+    // when: новые карта маркеров и карта «файл → владелец»
+    var updated = state.withMarkersAndOwners(
+      Map.of(objectFile, new SourceState.FileMarker(1L, 2L)),
+      Map.of(otherFile, documentRef));
+
+    // then: обе карты заменены, остальные поля сохранены
+    assertThat(updated.getMarkers()).containsOnlyKeys(objectFile);
+    assertThat(updated.markerOf(objectFile)).isEqualTo(new SourceState.FileMarker(1L, 2L));
+    assertThat(updated.ownerOf(otherFile)).contains(documentRef);
+    assertThat(updated.ownerOf(objectFile)).isEmpty();
+    assertThat(updated.getRoot()).isEqualTo(state.getRoot());
+    assertThat(updated.getReadSettings()).isEqualTo(state.getReadSettings());
+    assertThat(updated.getConfigurationSource()).isEqualTo(state.getConfigurationSource());
   }
 
   private static Path copyDesignerFixture(Path tempDir) throws IOException {

@@ -159,7 +159,19 @@ class SourceState {
    * применённых данных, подвешенные файлы сохраняют прежний маркер
    */
   SourceState withMarkers(Map<Path, FileMarker> newMarkers) {
-    return new SourceState(root, Map.copyOf(newMarkers), fileOwners, readSettings,
+    return withMarkersAndOwners(newMarkers, fileOwners);
+  }
+
+  /**
+   * Новое состояние с заданной картой маркеров и картой «файл → владелец»
+   * (остальные поля сохраняются). Используется движком обновления: для
+   * файлов с сохранёнными (подвешенными) маркерами прежний владелец
+   * переносится — свежий обход дерева не содержит запись об исчезнувшем
+   * файле, и повторное обновление резолвит владельца и повторно репортит
+   * сбой перечитывания
+   */
+  SourceState withMarkersAndOwners(Map<Path, FileMarker> newMarkers, Map<Path, MdoReference> newOwners) {
+    return new SourceState(root, Map.copyOf(newMarkers), Map.copyOf(newOwners), readSettings,
       configurationSource, descriptorPath);
   }
 

@@ -677,6 +677,9 @@ class UpdateEngine {
    *       (подвешенное состояние, следующий update() повторит попытку), иначе
    *       маркер удаляется.</li>
    * </ul>
+   * Для файлов с сохранёнными маркерами прежний владелец переносится
+   * в новое состояние: свежий обход дерева не содержит записи об исчезнувшем
+   * файле, и без переноса повтор не резолвит владельца и забудет сбой
    */
   private static SourceState reconcileMarkers(
     SourceState state,
@@ -747,7 +750,18 @@ class UpdateEngine {
       // добавленный файл маркера не получает (данные владельца не перечитывались),
       // существующий сохраняет прежний маркер (подвешенное состояние)
     }
-    return freshState.withMarkers(newMarkers);
+    // Прежние владельцы переносятся для файлов с сохранёнными маркерами:
+    // свежий обход дерева не содержит записи об исчезнувшем файле
+    // (исчезший дескриптор), и без переноса следующий update() не резолвит
+    // владельца — пропускает перечитывание и забывает сбой. Прежний маппинг
+    // заполняет только отсутствующие записи: свежие владельцы в приоритете
+    var owners = new HashMap<>(freshState.getFileOwners());
+    for (var entry : state.getFileOwners().entrySet()) {
+      if (newMarkers.containsKey(entry.getKey())) {
+        owners.putIfAbsent(entry.getKey(), entry.getValue());
+      }
+    }
+    return freshState.withMarkersAndOwners(newMarkers, owners);
   }
 
   /**
