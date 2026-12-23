@@ -45,6 +45,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -171,18 +172,34 @@ public class MDClasses {
     // изменённые во время разбора и слияния, получат устаревшие маркеры
     // и будут перечитаны следующим update()
     var baseline = captureSolutionSourceStateBaseline(sourcePath, readSettings);
-    var mdcs = createConfigurations(sourcePath, readSettings);
+    // Парное чтение: каждый файл конфигурации читается один раз, и его путь
+    // запоминается в индексе членства решения — членство фиксируется
+    // независимо от доступности базового состояния контейнера: отказанный
+    // снимок не скрывает членство
+    var pairs = findFiles(sourcePath, SEARCH_CONFIGURATION).parallelStream()
+      .map(path -> new ConfigFilePair(
+        path.toAbsolutePath().normalize(),
+        createConfiguration(path, readSettings)))
+      .toList();
+    var mdcs = pairs.stream().map(ConfigFilePair::container).toList();
+    var membershipIndex = pairs.stream()
+      .filter(pair -> pair.container() instanceof CF)
+      .filter(pair -> pair.container() != Configuration.EMPTY)
+      .collect(Collectors.toMap(
+        ConfigFilePair::configFile,
+        pair -> (CF) pair.container(),
+        (first, second) -> first));
 
     if (!mdcs.isEmpty()) {
       if (mdcs.size() == 1) {
         var mdc = mdcs.getFirst();
         if (mdc instanceof Configuration cf) {
-          var solution = buildSolution(cf, Collections.emptyList());
+          var solution = buildSolution(cf, Collections.emptyList(), membershipIndex);
           attachSourceStateToSolution(solution, baseline);
           return solution;
         }
         if (mdc instanceof ConfigurationExtension ext) {
-          var solution = buildSolution(Configuration.EMPTY, List.of(ext));
+          var solution = buildSolution(Configuration.EMPTY, List.of(ext), membershipIndex);
           attachSourceStateToSolution(solution, baseline);
           return solution;
         }
@@ -205,7 +222,7 @@ public class MDClasses {
 
       // что-то странное прочли
       if (!base.isEmpty() || !extensions.isEmpty()) {
-        var solution = buildSolution(base, extensions);
+        var solution = buildSolution(base, extensions, membershipIndex);
         attachSourceStateToSolution(solution, baseline);
         return solution;
       }
@@ -458,6 +475,17 @@ public class MDClasses {
   record FindFilesResult(List<Path> files, boolean complete) {
   }
 
+  /**
+   * Пара «путь файла конфигурации → прочитанный из него контейнер» при парном
+   * чтении решения: путь файла попадает в индекс членства, контейнер — в состав
+   * решения
+   *
+   * @param configFile путь файла конфигурации (абсолютная нормализованная форма)
+   * @param container  контейнер, прочитанный из файла, или {@code null}
+   */
+  private record ConfigFilePair(Path configFile, MDClass container) {
+  }
+
   private static FileVisitResult handleFile(Path path, BasicFileAttributes attrs,
                                              Set<String> excludeFolders, Pattern pattern,
                                              List<Path> listPath) {
@@ -496,7 +524,8 @@ public class MDClasses {
       .collect(Collectors.toSet());
   }
 
-  private static Solution buildSolution(Configuration base, List<ConfigurationExtension> extensions) {
+  private static Solution buildSolution(
+    Configuration base, List<ConfigurationExtension> extensions, Map<Path, CF> membershipIndex) {
     if (extensions.isEmpty()) {
       var provenance = new HashMap<MdoReference, ObjectProvenance>();
       base.getChildrenByMdoRef().forEach((ref, md) ->
@@ -508,6 +537,7 @@ public class MDClasses {
         .mergedConfiguration(base)
         .baseConfiguration(base)
         .provenance(Collections.unmodifiableMap(provenance))
+        .membershipIndex(membershipIndex)
         .build();
     }
 
@@ -517,6 +547,7 @@ public class MDClasses {
       .baseConfiguration(base)
       .extensions(extensions)
       .provenance(mergeResult.provenance())
+      .membershipIndex(membershipIndex)
       .build();
   }
 }

@@ -53,6 +53,9 @@ class SolutionUpdateReviewR4Test {
 
   private static final Path SOL1_FIXTURE = Path.of("src", "test", "resources", "solutions", "sol1");
 
+  private static final Path EXT1_FIXTURE =
+    Path.of("src", "test", "resources", "solutions", "sol1", "Расширение1");
+
   @Test
   void updateDoesNotInheritShallowMarkerWhenDeepestStateLacksIt(@TempDir Path tempDir) throws IOException {
     // given: вложенное расширение — корень внутри корня базы (копия sol1 +
@@ -93,6 +96,41 @@ class SolutionUpdateReviewR4Test {
 
     // then: ошибка перечитывания сообщена снова — файл не «забыт»
     assertThat(secondReport.hasErrors()).isTrue();
+  }
+
+  @Test
+  void updateKeepsMembershipOfExtensionWithRejectedBaseline(@TempDir Path tempDir) throws IOException {
+    // given: решение из единственного EDT-расширения под корнем «Конфигуратора»:
+    // в корне лежит Configuration.xml (определение формата — по факту наличия;
+    // сам файл не читается: обход исключает его по имени родительского каталога
+    // «Ext»), поэтому источник дескриптора расширения (EDT) не совпадает
+    // с источником корня (DESIGNER) — базовое состояние чтения не фиксируется
+    var root = tempDir.resolve("sol");
+    Files.createDirectories(root);
+    var extDir = root.resolve("Ext");
+    PathUtils.copyDirectory(EXT1_FIXTURE, extDir);
+    Files.writeString(extDir.resolve("Configuration.xml"), "мусор вместо 1С-конфигурации");
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
+
+    // предусловие: базовое состояние расширения не зафиксировано —
+    // членство нельзя построить из SourceState контейнера
+    var ext = solution.getExtensions().getFirst();
+    assertThat(ext.getName()).isEqualTo("Расширение1");
+    assertThat(ext.getSourceState()).isNull();
+
+    // when: решение обновляется — собственный файл конфигурации расширения
+    // должен быть распознан как известный
+    var report = solution.update();
+
+    // then: членство сохранено: расширение не пересоздано из собственного
+    // файла конфигурации, дублей нет, изменений состава нет
+    assertThat(solution.getExtensions()).hasSize(1);
+    assertThat(report.getChanges()).isEmpty();
+
+    // и: второе обновление — список не растёт
+    var repeatReport = solution.update();
+    assertThat(solution.getExtensions()).hasSize(1);
+    assertThat(repeatReport.getChanges()).isEmpty();
   }
 
   private static Path copySol1(Path tempDir) throws IOException {

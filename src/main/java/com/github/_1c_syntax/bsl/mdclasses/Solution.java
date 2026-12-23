@@ -77,7 +77,8 @@ public final class Solution implements CF {
    * Пустое решение (нет объектов метаданных, нет расширений)
    */
   public static final Solution EMPTY = new Solution(
-    Configuration.EMPTY, Configuration.EMPTY, Collections.emptyList(), Collections.emptyMap(), null);
+    Configuration.EMPTY, Configuration.EMPTY, Collections.emptyList(), Collections.emptyMap(), null,
+    Collections.emptyMap());
 
   /**
    * Объединенная конфигурация — результат слияния основной конфигурации со всеми расширениями
@@ -112,6 +113,18 @@ public final class Solution implements CF {
   @EqualsAndHashCode.Exclude
   @ToString.Exclude
   private SourceState sourceState;
+
+  /**
+   * Индекс членства: путь файла конфигурации контейнера, прочитанного с диска,
+   * → контейнер. Строится при чтении решения независимо от доступности
+   * базового состояния контейнера: отказанный базовый снимок не скрывает
+   * членство. Не данные модели — из сериализации исключено.
+   */
+  @Getter(AccessLevel.PACKAGE)
+  @EqualsAndHashCode.Exclude
+  @ToString.Exclude
+  @Builder.Default
+  private Map<Path, CF> membershipIndex = Collections.emptyMap();
 
   /**
    * Возвращает принадлежность для заданной ссылки на объект метаданных.
@@ -483,6 +496,22 @@ public final class Solution implements CF {
           SourcePaths.configurationFilePath(extState.getConfigurationSource(), extState.getRoot()),
           ext);
         knownByRoot.put(extState.getRoot(), ext);
+      }
+    }
+    // Индекс членства: контейнер, базовое состояние которого при чтении не
+    // зафиксировано (отказанный снимок), известен решению по пути файла
+    // конфигурации, зафиксированному при парном чтении: членство не зависит
+    // от доступности базового состояния. Записи индекса о контейнерах,
+    // удалённых предыдущим обновлением, пропускаются — состав уже перечитан
+    for (var entry : membershipIndex.entrySet()) {
+      var container = entry.getValue();
+      if (containerState(container) != null) {
+        continue;
+      }
+      var member = container == baseConfiguration
+        || extensions.stream().anyMatch(ext -> ext == container);
+      if (member) {
+        knownByConfigFile.putIfAbsent(entry.getKey(), container);
       }
     }
 
