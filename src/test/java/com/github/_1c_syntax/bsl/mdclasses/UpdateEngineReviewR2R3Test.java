@@ -44,6 +44,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Фикс 2 (R2 #5030349075): принудительное обновление перечитывает объект,
  * весь каталог исходников которого исчез, но запись состава сохранена:
  * сбой перечитывания репортится, старый экземпляр сохраняется.
+ * Фикс 3 (R2 #5030349113): входные файлы состава автономного контента
+ * (Designer {@code Ext/StandaloneConfigurationContent.bin},
+ * EDT {@code src/Configuration/MobileApplicationContent.scc}) распознаны
+ * как файлы контейнера: данные обновляются перечитыванием контейнера
+ * до публикации маркера файла.
  * Мутации ФС — только на копиях фикстур в {@code @TempDir}.
  */
 class UpdateEngineReviewR2R3Test {
@@ -52,6 +57,10 @@ class UpdateEngineReviewR2R3Test {
     Path.of("src", "test", "resources", "ext", "designer", "mdclasses", "src", "cf");
   private static final Path EDT_CONFIGURATION_FIXTURE =
     Path.of("src", "test", "resources", "ext", "edt", "mdclasses", "configuration");
+  private static final Path DESIGNER_5_1_CF_FIXTURE =
+    Path.of("src", "test", "resources", "ext", "designer", "mdclasses_5_1", "src", "cf");
+  private static final Path EDT_5_1_CONFIGURATION_FIXTURE =
+    Path.of("src", "test", "resources", "ext", "edt", "mdclasses_5_1", "configuration");
 
   private static final MdoReference CATALOG_REF = MdoReference.create(MDOType.CATALOG, "Справочник1");
 
@@ -210,6 +219,58 @@ class UpdateEngineReviewR2R3Test {
       assertThat(error.message()).contains("Не удалось перечитать объект");
     });
     assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+  }
+
+  // ==================== фикс 3: входные файлы состава автономного контента ====================
+
+  @Test
+  void updateRefreshesStandaloneContentOnDesignerContentFileChange(@TempDir Path tempDir) throws IOException {
+    // given: Designer-конфигурация с файлом состава автономного контента
+    // (Ext/StandaloneConfigurationContent.bin): у файла нет владельца
+    // в маппинге состава, данные обновляются только перечитыванием контейнера
+    var root = tempDir.resolve("cf");
+    PathUtils.copyDirectory(DESIGNER_5_1_CF_FIXTURE, root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    assertThat(configuration.getStandaloneContent().getUsedItems()).isNotEmpty();
+    assertThat(configuration.getStandaloneContent().getExchangePeriod()).isEqualTo(300);
+
+    // when: файл состава автономного контента изменён (период выгрузки)
+    var contentFile = root.resolve("Ext").resolve("StandaloneConfigurationContent.bin");
+    Files.writeString(contentFile, Files.readString(contentFile)
+      .replace("<ExchangePeriod>300</ExchangePeriod>", "<ExchangePeriod>600</ExchangePeriod>"));
+    var report = configuration.update();
+
+    // then: контейнер перечитан, состав автономного контента свежий,
+    // маркер файла продвинут (данные обновлены ДО публикации маркера)
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).containsExactly(
+      new UpdateReport.Change(configuration.getMdoReference(), UpdateReport.Kind.RELOADED));
+    assertThat(configuration.getStandaloneContent().getExchangePeriod()).isEqualTo(600);
+    assertThat(configuration.getSourceState().isCurrent(contentFile)).isTrue();
+  }
+
+  @Test
+  void updateRefreshesStandaloneContentOnEdtContentFileChange(@TempDir Path tempDir) throws IOException {
+    // given: EDT-конфигурация с файлом состава мобильного приложения
+    // (src/Configuration/MobileApplicationContent.scc)
+    var root = tempDir.resolve("configuration");
+    PathUtils.copyDirectory(EDT_5_1_CONFIGURATION_FIXTURE, root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    assertThat(configuration.getStandaloneContent().getUsedItems()).isNotEmpty();
+    assertThat(configuration.getStandaloneContent().getExchangePeriod()).isEqualTo(300);
+
+    // when: файл состава изменён
+    var contentFile = root.resolve("src").resolve("Configuration").resolve("MobileApplicationContent.scc");
+    Files.writeString(contentFile, Files.readString(contentFile)
+      .replace("exchangePeriod=\"300\"", "exchangePeriod=\"600\""));
+    var report = configuration.update();
+
+    // then: контейнер перечитан, состав свежий, маркер продвинут
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).containsExactly(
+      new UpdateReport.Change(configuration.getMdoReference(), UpdateReport.Kind.RELOADED));
+    assertThat(configuration.getStandaloneContent().getExchangePeriod()).isEqualTo(600);
+    assertThat(configuration.getSourceState().isCurrent(contentFile)).isTrue();
   }
 
   private static Path copyDesignerFixture(Path tempDir) throws IOException {

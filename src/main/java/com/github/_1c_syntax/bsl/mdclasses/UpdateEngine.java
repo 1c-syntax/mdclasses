@@ -588,11 +588,12 @@ class UpdateEngine {
     errors.addAll(delta.errors());
     failedNames.addAll(delta.failedNames());
 
-    // модули контейнера не имеют владельца в маппинге состава: список модулей
-    // обновляется только перечитыванием конфигурации (подмена заголовка
-    // переносит свежий список модулей)
-    var containerModuleChanged = detect.changedFiles().stream()
-      .anyMatch(file -> isContainerModuleFile(file, state.getConfigurationSource(), root));
+    // файлы, принадлежащие контейнеру (модули контейнера, входные файлы
+    // состава автономного контента), не имеют владельца в маппинге состава:
+    // их данные обновляются только перечитыванием конфигурации (подмена
+    // заголовка переносит свежий список модулей и состав автономного контента)
+    var containerOwnedFileChanged = detect.changedFiles().stream()
+      .anyMatch(file -> isContainerOwnedFile(file, state.getConfigurationSource(), root));
 
     // ФАЗА ПРИМЕНЕНИЯ (чистые операции в памяти, атомарна).
     // Мутабельная копия изменений — для RELOADED контейнера при смене заголовка
@@ -600,7 +601,7 @@ class UpdateEngine {
     // 1. Заголовок контейнера при изменении файла конфигурации или файлов
     // модулей контейнера
     var headerReloaded = false;
-    if (detect.compositionChanged() || containerModuleChanged) {
+    if (detect.compositionChanged() || containerOwnedFileChanged) {
       var freshContainer = MDOReader.readConfiguration(root, state.getReadSettings());
       if (container instanceof Configuration cfg) {
         // сбой полного чтения возвращает сентинел Configuration.EMPTY:
@@ -660,7 +661,8 @@ class UpdateEngine {
    * Новое состояние с сводными маркерами: свежий маркер публикуется только
    * для применённых данных. Правила:
    * <ul>
-   *   <li>файлы уровня контейнера (файл конфигурации, файлы модулей контейнера)
+   *   <li>файлы уровня контейнера (файл конфигурации, файлы, принадлежащие
+   *       контейнеру: модули и входные файлы состава автономного контента)
    *       — публикуются только после успешного перечитывания заголовка; если
    *       заголовок не перечитывался или перечитывание упало, прежний маркер
    *       сохранён (подвешенное состояние): публикация поглотила бы изменение;</li>
@@ -713,7 +715,7 @@ class UpdateEngine {
         continue;
       }
       if (file.equals(compositionFile)
-        || isContainerModuleFile(file, state.getConfigurationSource(), state.getRoot())) {
+        || isContainerOwnedFile(file, state.getConfigurationSource(), state.getRoot())) {
         if (headerReloaded) {
           putFreshMarker(newMarkers, file);
         }
@@ -749,15 +751,17 @@ class UpdateEngine {
   }
 
   /**
-   * Файл модуля контейнера: модуль самого контейнера (конфигурации/расширения),
-   * не принадлежащий ни одному дочернему объекту — в маппинге состава владельца
-   * не имеет. Designer: {@code <root>/Ext/*.bsl}; EDT:
-   * {@code <root>/src/Configuration/*.bsl}. Список модулей обновляется
-   * перечитыванием конфигурации
+   * Файл, принадлежащий контейнеру, — не имеет владельца в маппинге состава:
+   * модуль самого контейнера (Designer: {@code <root>/Ext/*.bsl}; EDT:
+   * {@code <root>/src/Configuration/*.bsl}) или входной файл состава
+   * автономной конфигурации (Designer: {@code Ext/StandaloneConfigurationContent.bin};
+   * EDT: {@code src/Configuration/MobileApplicationContent.scc}). Данные
+   * таких файлов обновляются только перечитыванием конфигурации: подмена
+   * заголовка переносит свежий список модулей и состав автономного контента
    */
-  private static boolean isContainerModuleFile(Path file, ConfigurationSource source, Path root) {
+  private static boolean isContainerOwnedFile(Path file, ConfigurationSource source, Path root) {
     var parent = file.getParent();
-    if (parent == null || !file.getFileName().toString().endsWith(".bsl")) {
+    if (parent == null) {
       return false;
     }
     var moduleFolder = switch (source) {
@@ -765,7 +769,21 @@ class UpdateEngine {
       case EDT -> root.resolve("src").resolve(MDOType.CONFIGURATION.nameEn());
       default -> null;
     };
-    return moduleFolder != null && parent.equals(moduleFolder);
+    if (moduleFolder == null || !parent.equals(moduleFolder)) {
+      return false;
+    }
+    var fileName = file.getFileName().toString();
+    if (fileName.endsWith(".bsl")) {
+      return true;
+    }
+    // Входные файлы состава автономной конфигурации читает ридер конфигурации
+    // (MDCReaderContext.readStandaloneContent): данные обновляются
+    // перечитыванием контейнера до публикации маркера файла
+    return switch (source) {
+      case DESIGNER -> fileName.equals("StandaloneConfigurationContent.bin");
+      case EDT -> fileName.equals("MobileApplicationContent.scc");
+      default -> false;
+    };
   }
 
   /**
