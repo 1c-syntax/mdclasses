@@ -36,19 +36,21 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Кейсы замечаний ревью R4 для {@link UpdateEngine} (встроенные языки EDT).
- * <p>
- * R4 #5035401323: новый встроенный язык EDT (узел {@code <languages>} в файле
- * конфигурации) отдельного дескриптора не имеет: дельта-фаза пробовала
- * standalone-чтение, которое завершалось ошибкой — обновление репортало
- * «Не удалось прочитать новый объект», а язык исчезал из модели; forceUpdate()
- * той же standalone-дорогой язык не восстанавливал. Данные нового встроенного
- * языка берутся из свежего чтения контейнера: язык репортится CREATED,
- * неизменённые языки сохраняют идентичность; standalone-чтение языков для
- * форматов с отдельными дескрипторами (Конфигуратор) сохранено.
- * Мутации ФС — только на копиях фикстура в {@code @TempDir}.
+ * Встроенные языки EDT (узел {@code <languages>} в файле конфигурации)
+ * в {@link UpdateEngine}: у языка нет собственного дескриптора и отдельного
+ * файла исходников — данные берутся из свежего чтения контейнера, а не из
+ * standalone-чтения или переиспользования старого экземпляра.
+ * Кейсы: (1) код языка изменён в файле конфигурации — данные языка свежие,
+ * заменённый встроенный язык репортится отдельным изменением RELOADED
+ * (контейнер — первым); (2) заголовок расширения изменён, данные языка не
+ * тронуты — идентичность языка сохранена; (3) новый встроенный язык добавлен
+ * в файл конфигурации после чтения модели — язык репортится CREATED со
+ * свежими данными, неизменённые языки сохраняют идентичность (и для update(),
+ * и для update(paths) с явным списком только из файлов объектов);
+ * (4) новый встроенный язык при forceUpdate — язык восстановлен из данных
+ * свежего контейнера. Мутации ФС — только на копиях EDT-фикстура в {@code @TempDir}.
  */
-class UpdateEngineReviewR4Test {
+class UpdateEngineInlineLanguageTest {
 
   private static final Path EXT_FIXTURE =
     Path.of("src", "test", "resources", "solutions", "sol1", "Расширение1");
@@ -67,6 +69,54 @@ class UpdateEngineReviewR4Test {
         <languageCode>de</languageCode>
       </languages>
       """;
+
+  @Test
+  void updateRefreshesInlineEdtLanguageOnLanguageCodeChange(@TempDir Path tempDir) throws IOException {
+    // given: EDT-расширение со встроенным языком (узел <languages> в файле
+    // конфигурации): у языка нет отдельного файла исходников, перечитывание
+    // затронутых объектов его не даёт — дельта переиспользует старый экземпляр
+    var root = copyExtensionFixture(tempDir);
+    var ext = (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
+    assertThat(oldLanguage.getLanguageCode()).isEqualTo("ru");
+
+    // when: код языка изменён в файле конфигурации
+    var compositionFile = root.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("<languageCode>ru</languageCode>", "<languageCode>de</languageCode>"));
+    var report = ext.update();
+
+    // then: контейнер перечитан, данные языка свежие; заменённый встроенный
+    // язык репортится отдельным изменением RELOADED (контейнер — первым)
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).containsExactly(
+      new UpdateReport.Change(ext.getMdoReference(), UpdateReport.Kind.RELOADED),
+      new UpdateReport.Change(LANGUAGE_REF, UpdateReport.Kind.RELOADED));
+    var freshLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
+    assertThat(freshLanguage.getLanguageCode()).isEqualTo("de");
+    assertThat(ext.getSourceState().isCurrent(compositionFile)).isTrue();
+  }
+
+  @Test
+  void updatePreservesInlineEdtLanguageIdentityWhenDataUnchanged(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyExtensionFixture(tempDir);
+    var ext = (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
+
+    // when: изменён заголовок расширения (префикс имени), данные языка не тронуты
+    var compositionFile = root.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("<namePrefix>Расш1_</namePrefix>", "<namePrefix>Расш1Новый_</namePrefix>"));
+    var report = ext.update();
+
+    // then: заголовок свежий, язык — тот же экземпляр (идентичность сохранена,
+    // данные не изменились)
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(ext.getNamePrefix()).isEqualTo("Расш1Новый_");
+    assertThat(ext.findChild(LANGUAGE_REF)).containsSame(oldLanguage);
+    assertThat(((Language) oldLanguage).getLanguageCode()).isEqualTo("ru");
+  }
 
   @Test
   void updateCreatesNewInlineEdtLanguageFromFreshContainer(@TempDir Path tempDir) throws IOException {

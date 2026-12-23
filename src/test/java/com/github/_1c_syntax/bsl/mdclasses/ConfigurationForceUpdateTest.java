@@ -53,7 +53,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code <languages>} входит в состав и переиспользуется — идентичность
  * сохранена (отдельного файла для перечитывания нет; см.
  * {@link ConfigurationExtensionUpdateTest}); (e) состав при force: новый файл
- * объекта вне состава файла конфигурации игнорируется без ошибок.
+ * объекта вне состава файла конфигурации игнорируется без ошибок; (f) аварийные
+ * случаи: битый файл состава и исчезнувшие целиком исходники объекта — сбой
+ * перечитывания репортится ошибкой в отчёте, старый экземпляр сохраняется,
+ * модель нетронута.
  * <p>
  * Фикстуры — те же, что у {@code ConfigurationUpdateTest} (designer) и
  * {@code ConfigurationExtensionUpdateTest} (edt). Мутации ФС — только на
@@ -64,11 +67,16 @@ class ConfigurationForceUpdateTest {
   private static final Path DESIGNER_CF_FIXTURE =
     Path.of("src", "test", "resources", "ext", "designer", "mdclasses", "src", "cf");
 
+  private static final Path EDT_CONFIGURATION_FIXTURE =
+    Path.of("src", "test", "resources", "ext", "edt", "mdclasses", "configuration");
+
   private static final Path EXT_FIXTURE =
     Path.of("src", "test", "resources", "solutions", "sol1", "Расширение1");
 
   private static final String CATALOG_NAME = "Справочник1";
   private static final String EXT_CATALOG_NAME = "Расш1_Справочник3";
+
+  private static final MdoReference CATALOG_REF = MdoReference.create(MDOType.CATALOG, CATALOG_NAME);
 
   /**
    * Встроенный объект {@code <languages>} файла конфигурации расширения: в дочерних
@@ -320,6 +328,79 @@ class ConfigurationForceUpdateTest {
 
     // и: данные старого экземпляра не перезаписаны
     assertThat(oldCatalog.getSynonym().get("ru")).isEqualTo("Справочник3");
+  }
+
+  // ==================== (f) аварийные случаи при force ====================
+
+  @Test
+  void forceUpdateReportsErrorWhenCompositionMalformed(@TempDir Path tempDir) throws IOException {
+    // given: битый файл состава
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var childrenBefore = List.copyOf(configuration.getChildren());
+    var oldCatalog = findCatalog(configuration);
+    var compositionFile = root.resolve("Configuration.xml");
+    Files.writeString(compositionFile, "<MetaDataObject>\n\t<Configuration>\n\t\t<Name>Незакрытый");
+
+    // when: принудительное обновление — захват дерева читает битый состав
+    var report = configuration.forceUpdate();
+
+    // then: ошибка в отчёте; модель нетронута
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors()).singleElement().satisfies(error -> {
+      assertThat(error.path()).isEqualTo(compositionFile);
+      assertThat(error.message()).contains("Не удалось прочитать состав контейнера");
+    });
+    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+    assertThat(configuration.getChildren()).hasSize(childrenBefore.size());
+  }
+
+  @Test
+  void forceUpdateReportsReloadFailureWhenObjectSourceDirectoryGone(@TempDir Path tempDir) throws IOException {
+    // given: EDT-конфигурация; каталог исходников объекта исчез ЦЕЛИКОМ,
+    // запись состава в файле конфигурации сохранена
+    var root = tempDir.resolve("configuration");
+    PathUtils.copyDirectory(EDT_CONFIGURATION_FIXTURE, root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldCatalog = findCatalog(configuration);
+    PathUtils.deleteDirectory(root.resolve("src").resolve("Catalogs").resolve("Справочник1"));
+
+    // when: принудительное обновление — объект в составе, но на диске нет ни
+    // одного его файла: свежий захват дерева не даёт путь, принадлежащий объекту
+    var report = configuration.forceUpdate();
+
+    // then: сбой перечитывания зарепорчен (а не молчаливое переиспользование),
+    // старый экземпляр сохранён
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getErrors()).anySatisfy(error -> {
+      assertThat(error.mdoReference()).isEqualTo(CATALOG_REF);
+      assertThat(error.message()).contains("Не удалось перечитать объект");
+    });
+    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
+  }
+
+  @Test
+  void forceUpdateReportsReloadFailureWhenDesignerObjectSourceGone(@TempDir Path tempDir) throws IOException {
+    // given: Designer-конфигурация; исходники объекта исчезли ЦЕЛИКОМ
+    // (дескриптор и каталог), запись состава сохранена — прежние маркеры
+    // фиксируют пути объекта, свежий захват дерева — нет
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldCatalog = findCatalog(configuration);
+    Files.delete(root.resolve("Catalogs").resolve("Справочник1.xml"));
+    PathUtils.deleteDirectory(root.resolve("Catalogs").resolve("Справочник1"));
+
+    // when: принудительное обновление
+    var report = configuration.forceUpdate();
+
+    // then: сбой перечитывания зарепорчен, старый экземпляр сохранён
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getErrors()).anySatisfy(error -> {
+      assertThat(error.mdoReference()).isEqualTo(CATALOG_REF);
+      assertThat(error.message()).contains("Не удалось перечитать объект");
+    });
+    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
   }
 
   // ==================== helpers ====================
