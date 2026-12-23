@@ -32,13 +32,20 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import lombok.experimental.Delegate;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -54,6 +61,7 @@ import java.util.Set;
  * основным входным классом для потребителей, которым требуется конфигурация с поддержкой расширений.
  *
  */
+@Slf4j
 @Getter
 @Setter(AccessLevel.PACKAGE)
 @Builder
@@ -339,7 +347,8 @@ public final class Solution implements CF {
    *                    последними — после изменений контейнеров)
    * @param composition результат перечитывания состава
    * @param errors      список ошибок отчёта (дополняется ошибкой перезаписи маркеров)
-   * @return агрегированный отчёт
+   * @return агрегированный отчёт с признаком полной замены объединённого
+   *         представления (подмена полей выполнена)
    */
   private UpdateReport mergeReplaceAndRefreshMarkers(
     List<UpdateReport.Change> changes,
@@ -354,9 +363,32 @@ public final class Solution implements CF {
     setExtensions(List.copyOf(composition.extensions()));
     setProvenance(mergeResult.provenance());
 
-    // Перезапись маркеров SourceState уровня решения
+    // Перезапись маркеров SourceState уровня решения: свежий маркер публикуется
+    // только для применённых данных. Файлы под корнями контейнеров наследуют
+    // маркеры из состояний контейнеров (обновление контейнера сверяет их:
+    // применённые — свежие, подвешенные — прежние); файлы вне корней контейнеров
+    // — «увиденные» (свежий маркер); новый файл под контейнером с неприменёнными
+    // данными маркера не получает — следующий update() обнаружит его заново
     try {
-      setSourceState(SourceState.capture(sourceState.getRoot(), sourceState.getReadSettings()));
+      var freshState = SourceState.capture(sourceState.getRoot(), sourceState.getReadSettings());
+      var containerStates = containerStates(composition);
+      var newMarkers = new HashMap<Path, SourceState.FileMarker>();
+      for (var entry : freshState.getMarkers().entrySet()) {
+        var file = entry.getKey();
+        var ownerState = containerStates.stream()
+          .filter(state -> file.startsWith(state.getRoot()))
+          .findFirst()
+          .orElse(null);
+        if (ownerState == null) {
+          newMarkers.put(file, entry.getValue());
+        } else {
+          var marker = ownerState.markerOf(file);
+          if (marker != null) {
+            newMarkers.put(file, marker);
+          }
+        }
+      }
+      setSourceState(sourceState.withMarkers(newMarkers));
     } catch (UncheckedIOException e) {
       errors.add(new UpdateReport.Error(null, null,
         "Не удалось перезаписать маркеры исходников решения: " + sourceState.getRoot()));
@@ -364,7 +396,10 @@ public final class Solution implements CF {
 
     // Изменения состава добавляются последними (после изменений контейнеров)
     changes.addAll(composition.changes());
-    return UpdateReport.of(changes, List.copyOf(errors));
+    // Объединённое представление заменено целиком: изменения компонент могли
+    // изменить эффективную модель без изменения ссылок — потребитель получает
+    // сигнал полной инвалидации кэшей объединённого представления
+    return UpdateReport.ofMergedViewReplaced(changes, List.copyOf(errors));
   }
 
   /**
@@ -372,26 +407,33 @@ public final class Solution implements CF {
    * и сравнение с известными контейнерами. Новые подпроекты читаются и дописываются
    * в конец списка расширений; исчезнувшие — удаляются. Базовая конфигурация подстановке
    * не подлежит: её аномалии дают ошибку в отчёте.
+   * <p>
+   * Неполный обход (отказ доступа к каталогу) отсутствие членства не подтверждает:
+   * известный контейнер, чей файл конфигурации не найден при неполном обходе,
+   * остаётся в составе — файл мог быть скрыт отказом доступа, а не отсутствовать
    *
    * @param errors список ошибок, заполняемый методом
    * @return результат перечитывания состава
    */
   private CompositionResult reReadExtensions(List<UpdateReport.Error> errors) {
-    var compositionFiles = MDClasses.findFiles(sourceState.getRoot(), MDClasses.SEARCH_CONFIGURATION);
+    var tracked = MDClasses.findFilesTracked(sourceState.getRoot(), MDClasses.SEARCH_CONFIGURATION);
+    var compositionFiles = tracked.files();
     var found = new HashSet<>(compositionFiles);
 
     // Известные файлы конфигурации контейнеров решения
     var knownByConfigFile = new LinkedHashMap<Path, CF>();
     if (baseConfiguration != Configuration.EMPTY) {
-      var baseRoot = containerRoot(baseConfiguration);
-      if (baseRoot != null) {
-        knownByConfigFile.put(CompositionReader.of(baseRoot).getConfigurationFilePath(), baseConfiguration);
+      var baseState = containerState(baseConfiguration);
+      if (baseState != null) {
+        knownByConfigFile.put(
+          CompositionReader.of(baseState.getRoot()).getConfigurationFilePath(), baseConfiguration);
       }
     }
     for (var ext : extensions) {
-      var extRoot = containerRoot(ext);
-      if (extRoot != null) {
-        knownByConfigFile.put(CompositionReader.of(extRoot).getConfigurationFilePath(), ext);
+      var extState = containerState(ext);
+      if (extState != null) {
+        knownByConfigFile.put(
+          CompositionReader.of(extState.getRoot()).getConfigurationFilePath(), ext);
       }
     }
 
@@ -399,19 +441,23 @@ public final class Solution implements CF {
     var compositionChanges = new ArrayList<UpdateReport.Change>();
     var baseSkipped = false;
 
-    // Исчезнувшие подпроекты: известный файл конфигурации не найден при перечитывании
-    for (var entry : knownByConfigFile.entrySet()) {
-      if (found.contains(entry.getKey())) {
-        continue;
-      }
-      if (entry.getValue() == baseConfiguration) {
-        baseSkipped = true;
-        errors.add(new UpdateReport.Error(entry.getKey(), null,
-          "Файл конфигурации базовой конфигурации исчез — базовая конфигурация подстановке не подлежит"));
-      } else if (entry.getValue() instanceof ConfigurationExtension removedExt) {
-        freshExtensions.remove(removedExt);
-        compositionChanges.add(new UpdateReport.Change(
-          removedExt.getMdoReference(), UpdateReport.Kind.DELETED));
+    // Исчезнувшие подпроекты: известный файл конфигурации не найден при перечитывании.
+    // Исключение — только при полном обходе: неполный обход не подтверждает отсутствие
+    // файла (каталог мог быть скрыт отказом доступа), известный контейнер сохраняется
+    if (tracked.complete()) {
+      for (var entry : knownByConfigFile.entrySet()) {
+        if (found.contains(entry.getKey())) {
+          continue;
+        }
+        if (entry.getValue() == baseConfiguration) {
+          baseSkipped = true;
+          errors.add(new UpdateReport.Error(entry.getKey(), null,
+            "Файл конфигурации базовой конфигурации исчез — базовая конфигурация подстановке не подлежит"));
+        } else if (entry.getValue() instanceof ConfigurationExtension removedExt) {
+          freshExtensions.remove(removedExt);
+          compositionChanges.add(new UpdateReport.Change(
+            removedExt.getMdoReference(), UpdateReport.Kind.DELETED));
+        }
       }
     }
 
@@ -462,11 +508,38 @@ public final class Solution implements CF {
   ) {
     var root = sourceState.getRoot();
     var changed = new LinkedHashSet<Path>();
+    // Автоматический режим: свежий маркер контейнера отсеивает уже применённые
+    // данные (свежепрочитанный подпроект не перечитывает собственные файлы);
+    // явный список — утверждение вызывающего, без отсеивания
+    var skipCurrent = changedFiles == null;
     if (changedFiles == null) {
       for (var file : sourceState.getMarkers().keySet()) {
         if (!sourceState.isCurrent(file)) {
           changed.add(file);
         }
+      }
+      // обход дерева: добавленные файлы (нет ни одного маркера) — кандидаты на
+      // перечитывание; без обхода пустой отчёт возвращался бы раньше, чем
+      // детект контейнера увидел бы новый файл. Недоступные каталоги
+      // пропускаются — согласие с поведением SourceState.capture
+      try {
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+          @Override
+          public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+            if (!sourceState.getMarkers().containsKey(file)) {
+              changed.add(file);
+            }
+            return FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public FileVisitResult visitFileFailed(Path file, IOException exc) {
+            return FileVisitResult.CONTINUE;
+          }
+        });
+      } catch (IOException e) {
+        // обход не удался: консервативно опираемся на захваченные маркеры
+        LOGGER.warn("Не удалось обойти дерево исходников при детекте решения: {}", root, e);
       }
     } else {
       for (var path : changedFiles) {
@@ -484,50 +557,75 @@ public final class Solution implements CF {
 
     var grouped = new LinkedHashMap<CF, List<Path>>();
     if (!composition.baseSkipped() && baseConfiguration != Configuration.EMPTY) {
-      var baseRoot = containerRoot(baseConfiguration);
-      if (baseRoot != null) {
-        addRoutedPaths(grouped, baseConfiguration, baseRoot, changed);
+      var baseState = containerState(baseConfiguration);
+      if (baseState != null) {
+        addRoutedPaths(grouped, baseConfiguration, baseState, changed, skipCurrent);
       }
     }
     for (var ext : composition.extensions()) {
-      var extRoot = containerRoot(ext);
-      if (extRoot != null) {
-        addRoutedPaths(grouped, ext, extRoot, changed);
+      var extState = containerState(ext);
+      if (extState != null) {
+        addRoutedPaths(grouped, ext, extState, changed, skipCurrent);
       }
     }
     return grouped;
   }
 
   /**
-   * Добавляет в группировку пути, лежащие под корнем контейнера
+   * Добавляет в группировку пути, лежащие под корнем контейнера. В автоматическом
+   * режиме отсеиваются файлы, чей маркер в состоянии контейнера актуален:
+   * данные уже применены (например, только что прочитанный подпроект)
    */
   private static void addRoutedPaths(
     Map<CF, List<Path>> grouped,
     CF container,
-    Path root,
-    Set<Path> changed
+    SourceState state,
+    Set<Path> changed,
+    boolean skipCurrent
   ) {
-    var paths = changed.stream().filter(file -> file.startsWith(root)).toList();
+    var root = state.getRoot();
+    var paths = changed.stream()
+      .filter(file -> file.startsWith(root))
+      .filter(file -> !skipCurrent || !state.isCurrent(file))
+      .toList();
     if (!paths.isEmpty()) {
       grouped.put(container, paths);
     }
   }
 
   /**
-   * Корень дерева исходников контейнера из его SourceState; {@code null} —
-   * метаданные чтения не фиксировались
+   * Состояние чтения исходников контейнера; {@code null} — метаданные чтения
+   * не фиксировались
    */
   @Nullable
-  private static Path containerRoot(MDClass container) {
-    SourceState state;
+  private static SourceState containerState(MDClass container) {
     if (container instanceof Configuration configuration) {
-      state = configuration.getSourceState();
+      return configuration.getSourceState();
     } else if (container instanceof ConfigurationExtension extension) {
-      state = extension.getSourceState();
-    } else {
-      state = null;
+      return extension.getSourceState();
     }
-    return state != null ? state.getRoot() : null;
+    return null;
+  }
+
+  /**
+   * Состояния чтения исходников контейнеров решения (база и расширения свежего
+   * состава) — для наследования маркеров файлов под корнями контейнеров
+   */
+  private List<SourceState> containerStates(CompositionResult composition) {
+    var states = new ArrayList<SourceState>();
+    if (baseConfiguration != Configuration.EMPTY) {
+      var baseState = containerState(baseConfiguration);
+      if (baseState != null) {
+        states.add(baseState);
+      }
+    }
+    for (var ext : composition.extensions()) {
+      var extState = containerState(ext);
+      if (extState != null) {
+        states.add(extState);
+      }
+    }
+    return states;
   }
 
   /**
