@@ -92,6 +92,27 @@ public class MDOReader {
   }
 
   /**
+   * Перечитывает указанный объект метаданных или контейнер в строгом режиме:
+   * существующий, но нечитаемый sidecar данных формы является ошибкой
+   * перечитывания. Первичное чтение выполняет {@link #read(Path, String, MDCReadSettings)}
+   *
+   * @param folder       Каталог исходников
+   * @param fullName     Полное имя объекта
+   * @param readSettings Настройки чтения
+   * @return Прочитанный объект метаданных. Если чтение не удалось, то вернется NULL
+   */
+  @Nullable
+  public Object reread(Path folder, String fullName, MDCReadSettings readSettings) {
+    var reader = createReader(folder, readSettings, MDOType.UNKNOWN);
+    reader.setStrictFormData(true);
+    if (folder.toFile().isFile()) {
+      return reader.read(fullName);
+    } else {
+      return reader.read(folder, fullName);
+    }
+  }
+
+  /**
    * Производит чтение внешнего контейнера метаданных (внешней обработки или отчета) по файлу описания
    *
    * @param mdoPath Путь к файлу описания
