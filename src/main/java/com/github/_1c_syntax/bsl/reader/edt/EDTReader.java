@@ -115,6 +115,14 @@ public class EDTReader implements MDReader {
   @Getter
   private final MDCReadSettings readSettings;
 
+  /**
+   * Признак чтения внешнего источника: в этом режиме существующий, но нечитаемый
+   * файл данных формы является ошибкой чтения, а не пустой формой. Ставится на
+   * время readExternalSource; ридер создаётся на каждое чтение, конкурентных
+   * читателей у экземпляра нет
+   */
+  private boolean externalSourceRead;
+
   public EDTReader(Path path, MDCReadSettings readSettings) {
     this.xstream = createXMLMapper();
     var normalizedPath = path.toAbsolutePath();
@@ -164,11 +172,16 @@ public class EDTReader implements MDReader {
 
   @Override
   public ExternalSource readExternalSource() {
-    var value = read(rootPath);
-    if (value instanceof ExternalSource externalSource) {
-      return externalSource;
-    } else {
-      return ExternalReport.EMPTY;
+    externalSourceRead = true;
+    try {
+      var value = read(rootPath);
+      if (value instanceof ExternalSource externalSource) {
+        return externalSource;
+      } else {
+        return ExternalReport.EMPTY;
+      }
+    } finally {
+      externalSourceRead = false;
     }
   }
 
@@ -213,6 +226,12 @@ public class EDTReader implements MDReader {
       return EmptyFormData.EMPTY;
     }
     var formData = (FormData) read(formDataPath);
+    if (formData == null && externalSourceRead) {
+      // Файл данных формы существует, но не читается. Для внешнего источника
+      // это ошибка перечитывания, а не пустая форма: исключение остановит
+      // чтение, и обновление сообщит об ошибке без мутаций контейнера
+      throw new IllegalStateException("Не удалось прочитать данные формы: " + formDataPath);
+    }
     if (formData instanceof ManagedFormData managedFormData) {
       return withCompositionSettings(managedFormData, formDataPath.getParent());
     }
