@@ -28,15 +28,22 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@code Solution.update()} — исправления замечаний ревью (R2, PR #761).
  * <p>
- * Кейсы: (1) удаление файла объекта расширения: контейнер сохраняет подвешенный
- * маркер, решение наследует его — следующий update() повторяет попытку
- * (R2 #5030349013).
+ * Кейсы:
+ * <ol>
+ *   <li>удаление файла объекта расширения: контейнер сохраняет подвешенный
+ *       маркер, решение наследует его — следующий update() повторяет попытку
+ *       (R2 #5030349013);</li>
+ *   <li>вложенные корни контейнеров: маркер файла принадлежит состоянию
+ *       контейнера с самым глубоким корнем, а не первому попавшемуся
+ *       (R2 #5030349020).</li>
+ * </ol>
  * Мутации ФС — только на копиях EDT-фикстура sol1 в {@code @TempDir}.
  */
 class SolutionUpdateReviewR2R3Test {
@@ -72,6 +79,42 @@ class SolutionUpdateReviewR2R3Test {
 
     // then: перечитывание удалённого файла повторено — ошибка сообщена снова
     assertThat(secondReport.hasErrors()).isTrue();
+  }
+
+  @Test
+  void updateNestedRootMarkerBelongsToDeepestContainerState(@TempDir Path tempDir) throws IOException {
+    // given: вложенное расширение — корень внутри корня базы: копия
+    // Расширение1 (uuid и имя файла конфигурации исправлены; имена дочерних
+    // объектов сохранены — новое расширение модифицирует те же объекты)
+    var root = copySol1(tempDir);
+    var ext3Dir = root.resolve("Конфигурация").resolve("Расширение3");
+    PathUtils.copyDirectory(root.resolve("Расширение1"), ext3Dir);
+    var ext3ConfigFile = ext3Dir.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    Files.writeString(ext3ConfigFile, Files.readString(ext3ConfigFile)
+      .replace("49b29d30-70f0-4b31-a6b9-5058e55510f2", UUID.randomUUID().toString())
+      .replace("<name>Расширение1</name>", "<name>Расширение3</name>")
+      .replace("<value>Расширение1</value>", "<value>Расширение3</value>"));
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
+    var nestedFile = ext3Dir.resolve("src").resolve("Catalogs")
+      .resolve("Расш1_Справочник3").resolve("Расш1_Справочник3.mdo");
+
+    // when: файл объекта вложенного расширения испорчен на диске; решение
+    // обновляется: база перечитывается (свои файлы целы), вложенное расширение
+    // тоже — но перечитывание его объекта завершается ошибкой
+    Files.writeString(nestedFile, "<сломанный>xml</сломанный>");
+    var report = solution.update();
+
+    // then: ошибка перечитывания вложенного расширения сообщена
+    assertThat(report.hasErrors()).isTrue();
+
+    // и: файл принадлежит вложенному расширению, а не базе: корень базы
+    // покрывает вложенный корень, но маркер должен быть у состояния
+    // контейнера с самым глубоким корнем — база не должна продвигать
+    // маркер чужого файла (подвешенное состояние сохраняется)
+    assertThat(solution.getSourceState().isCurrent(nestedFile)).isFalse();
+    var ext3 = findExtension(solution, "Расширение3");
+    assertThat(solution.getSourceState().markerOf(nestedFile))
+      .isEqualTo(ext3.getSourceState().markerOf(nestedFile));
   }
 
   private static Path copySol1(Path tempDir) throws IOException {

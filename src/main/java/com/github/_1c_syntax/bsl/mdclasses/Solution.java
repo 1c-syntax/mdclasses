@@ -385,9 +385,13 @@ public final class Solution implements CF {
         .forEach(state -> newMarkers.putAll(state.getMarkers()));
       for (var entry : freshState.getMarkers().entrySet()) {
         var file = entry.getKey();
+        // при вложенных корнях (корень одного контейнера покрывает корень
+        // другого) файл принадлежит состоянию контейнера с самым глубоким
+        // корнем: выбор первого попавшегося состояния продвигал бы маркер
+        // чужого файла («увиден» у базы) и терял подвешенный маркер владельца
         var ownerState = containerStates.stream()
           .filter(state -> file.startsWith(state.getRoot()))
-          .findFirst()
+          .max(Comparator.comparingInt(state -> state.getRoot().getNameCount()))
           .orElse(null);
         if (ownerState == null) {
           newMarkers.put(file, entry.getValue());
