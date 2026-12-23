@@ -31,10 +31,15 @@ import lombok.Builder;
  * @param skipXdtoPackage           Пропускать чтение содержимого xdto пакетов
  * @param skipFormElementItems      Пропускать чтение элементов форм
  * @param skipDataCompositionSchema Пропускать чтение элементов макетов системы компоновки
+ * @param trackChanges              Отслеживать изменения файлов исходников: фиксировать при чтении
+ *                                  метаданные состояния (SourceState) для {@code update()}.
+ *                                  По умолчанию выключено — простое сканирование без кеша
+ *                                  изменений: {@code update()} вернёт ошибку в отчёте
  */
 @Builder
 public record MDCReadSettings(boolean skipSupport, boolean skipRoleData, boolean skipXdtoPackage,
-                              boolean skipFormElementItems, boolean skipDataCompositionSchema) {
+                              boolean skipFormElementItems, boolean skipDataCompositionSchema,
+                              boolean trackChanges) {
   /**
    * Настройки по умолчанию
    */
@@ -44,4 +49,9 @@ public record MDCReadSettings(boolean skipSupport, boolean skipRoleData, boolean
    * Шаблон с отключением только чтения поддержки
    */
   public static final MDCReadSettings SKIP_SUPPORT = MDCReadSettings.builder().skipSupport(true).build();
+
+  /**
+   * Шаблон с включённым отслеживанием изменений исходников
+   */
+  public static final MDCReadSettings TRACK_CHANGES = MDCReadSettings.builder().trackChanges(true).build();
 }

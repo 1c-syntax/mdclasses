@@ -59,7 +59,7 @@ class UpdateEngineReloadTest {
   void reloadOfMutatedObjectReturnsNewInstanceWithFreshData(@TempDir Path tempDir) throws IOException {
     // given: конфигурация из копии фикстура; старый экземпляр объекта
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var fullName = oldCatalog.getMdoRef(ScriptVariant.ENGLISH);
     assertThat(fullName).isEqualTo(CATALOG_FULL_NAME);
@@ -127,7 +127,7 @@ class UpdateEngineReloadTest {
   void reloadDoesNotMutateModel(@TempDir Path tempDir) throws IOException {
     // given
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var childrenBefore = List.copyOf(configuration.getChildren());
 

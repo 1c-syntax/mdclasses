@@ -67,7 +67,7 @@ class ConfigurationUpdateTest {
   void updateReplacesMutatedObjectWithFreshInstance(@TempDir Path tempDir) throws IOException {
     // given: конфигурация из копии фикстура; мутация XML-копии объекта
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     assertThat(oldCatalog.isHierarchical()).isFalse();
 
@@ -97,7 +97,7 @@ class ConfigurationUpdateTest {
   void updateKeepsIdentityOfUnchangedObjects(@TempDir Path tempDir) throws IOException {
     // given
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var oldEnum = findEnum(configuration);
     var childrenBefore = List.copyOf(configuration.getChildren());
@@ -137,7 +137,7 @@ class ConfigurationUpdateTest {
     // given: порядок состава изменён (Русский и Албанский переставлены),
     // плюс мутация файла объекта — триггер обновления
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     assertThat(configuration.getLanguages()).extracting(MD::getName)
       .containsExactly("Русский", "Албанский", "Японский");
 
@@ -171,7 +171,7 @@ class ConfigurationUpdateTest {
   void updateRefreshesIndexesAfterCacheInvalidation(@TempDir Path tempDir) throws IOException {
     // given: managed-кэши прогреты на СТАРЫХ экземплярах
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var childrenByRefBefore = configuration.getChildrenByMdoRef();
     assertThat(childrenByRefBefore.get(MdoReference.create(MDOType.CATALOG, "Справочник1")))
@@ -210,7 +210,7 @@ class ConfigurationUpdateTest {
   void updateRefreshesSourceStateMarkers(@TempDir Path tempDir) throws IOException {
     // given: файл изменён после чтения — маркер при чтении устарел
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
     Files.writeString(objectFile, Files.readString(objectFile)
       .replace("<Hierarchical>false</Hierarchical>", "<Hierarchical>true</Hierarchical>"));
@@ -228,7 +228,7 @@ class ConfigurationUpdateTest {
   void updateWithBrokenXmlKeepsModelUntouched(@TempDir Path tempDir) throws IOException {
     // given: копия файла объекта испорчена в невалидный XML (незакрытые теги)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var childrenBefore = List.copyOf(configuration.getChildren());
 
@@ -254,7 +254,7 @@ class ConfigurationUpdateTest {
   void updateOnCompositionChangeRefreshesHeaderKeepingIdentity(@TempDir Path tempDir) throws IOException {
     // given
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = List.copyOf(configuration.getChildren());
     assertThat(configuration.getName()).isEqualTo("Конфигурация");
 
@@ -283,7 +283,7 @@ class ConfigurationUpdateTest {
   void updateRefreshesUsePurposesHeader(@TempDir Path tempDir) throws IOException {
     // given
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     assertThat(configuration.getUsePurposes())
       .containsExactly(UsePurposes.PLATFORM_APPLICATION, UsePurposes.MOBILE_PLATFORM_APPLICATION);
 
@@ -306,7 +306,7 @@ class ConfigurationUpdateTest {
   void updateWithMissingConfigurationFileKeepsModelUntouched(@TempDir Path tempDir) throws IOException {
     // given
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = List.copyOf(configuration.getChildren());
 
     // when: файл конфигурации удалён с диска
@@ -330,7 +330,7 @@ class ConfigurationUpdateTest {
   void updateProducesImmutableCollections(@TempDir Path tempDir) throws IOException {
     // given
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
     Files.writeString(objectFile, Files.readString(objectFile)
       .replace("<Hierarchical>false</Hierarchical>", "<Hierarchical>true</Hierarchical>"));
@@ -354,7 +354,7 @@ class ConfigurationUpdateTest {
   void updateNoArgsDetectsMutatedObjectByMarkers(@TempDir Path tempDir) throws IOException {
     // given: мутация XML-копии объекта — без явного списка, детект по маркерам
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     assertThat(oldCatalog.isHierarchical()).isFalse();
 
@@ -387,7 +387,7 @@ class ConfigurationUpdateTest {
     // + <Enum>Перечисление2</Enum>. Сам новый файл в маркерах отсутствует —
     // детекция идёт через изменённый файл конфигурации (маркер не совпал)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldEnum = findEnum(configuration);
 
     var sourceEnum = Files.readString(root.resolve("Enums").resolve("Перечисление1.xml"));
@@ -421,7 +421,7 @@ class ConfigurationUpdateTest {
     // given: файл объекта добавлен в копию И файл конфигурации обновлён
     // (образец — updateNoArgsDetectsAddedObjectViaChangedComposition)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
 
     var sourceEnum = Files.readString(root.resolve("Enums").resolve("Перечисление1.xml"));
     Files.writeString(root.resolve("Enums").resolve("Перечисление2.xml"),
@@ -448,7 +448,7 @@ class ConfigurationUpdateTest {
     // given: файл объекта удалён из копии И запись убрана из состава
     // (образец — кейс (d) UpdateEngineDeltaTest)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
 
     var deletedFile = root.resolve("Enums").resolve("Перечисление1.xml");
     Files.delete(deletedFile);
@@ -479,7 +479,7 @@ class ConfigurationUpdateTest {
   void updateNoArgsDetectsCompositionChangeAndRefreshesHeader(@TempDir Path tempDir) throws IOException {
     // given
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = List.copyOf(configuration.getChildren());
     assertThat(configuration.getName()).isEqualTo("Конфигурация");
 
@@ -510,7 +510,7 @@ class ConfigurationUpdateTest {
   void updateNoArgsReportsBrokenXmlAndKeepsModelUntouched(@TempDir Path tempDir) throws IOException {
     // given: копия файла объекта испорчена в невалидный XML (незакрытые теги)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var childrenBefore = List.copyOf(configuration.getChildren());
 
@@ -535,7 +535,7 @@ class ConfigurationUpdateTest {
   void updateNoArgsTreatsTouchAsSafeReload(@TempDir Path tempDir) throws IOException {
     // given: touch без изменения содержимого — mtime сдвинут, размер тот же
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
 
     var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
@@ -561,7 +561,7 @@ class ConfigurationUpdateTest {
   void updateNoArgsWithoutChangesReturnsEmptyReport(@TempDir Path tempDir) throws IOException {
     // given: с момента чтения ничего не менялось — все маркеры свежи
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = List.copyOf(configuration.getChildren());
 
     // when: повторный update() без изменений

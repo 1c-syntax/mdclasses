@@ -83,7 +83,7 @@ class SolutionForceUpdateTest {
   void forceUpdateWithoutDiskChangesPreservesMergedViewAndRefreshesData(@TempDir Path tempDir) throws IOException {
     // given: решение из копии sol1; на диске с момента чтения ничего не менялось
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var oldMerged = solution.getMergedConfiguration();
     var oldChildren = List.copyOf(oldMerged.getChildren());
     var refsBefore = new HashSet<MdoReference>();
@@ -153,7 +153,7 @@ class SolutionForceUpdateTest {
     // (синоним ru: Справочник3 -> Справочник4) + восстановление исходного mtime
     // (образец — ConfigurationForceUpdateTest.forceUpdateOnExtensionDetectsSameSizeContentChangeWithRestoredMtime)
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(solution.getMergedConfiguration(), "Расш1_Справочник3");
     assertThat(oldCatalog.getSynonym().get("ru")).isEqualTo("Справочник3");
 
@@ -235,7 +235,7 @@ class SolutionForceUpdateTest {
     // имена дочерних объектов сохранены — новое расширение модифицирует те же объекты)
     // (образец — SolutionUpdateTest.updateDiscoversNewExtensionSubproject)
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var oldExtensions = solution.getExtensions();
     assertThat(oldExtensions).hasSize(2);
 

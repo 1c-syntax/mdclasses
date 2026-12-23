@@ -63,7 +63,7 @@ class SolutionUpdateTest {
     // given: решение из копии sol1; мутация объекта расширения (25 → 125:
     // меняется и mtime, и размер файла — маркер расходится гарантированно)
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var oldMerged = solution.getMergedConfiguration();
     var oldCatalog = findCatalog(oldMerged, "Расш1_Справочник3");
     assertThat(oldCatalog.getDescriptionLength()).isEqualTo(25);
@@ -120,7 +120,7 @@ class SolutionUpdateTest {
     // копия Расширение1 (в файле конфигурации копии исправлены uuid и имя;
     // имена дочерних объектов сохранены — новое расширение модифицирует те же объекты)
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var oldMerged = solution.getMergedConfiguration();
     var oldExtensions = solution.getExtensions();
     assertThat(oldExtensions).hasSize(2);
@@ -172,7 +172,7 @@ class SolutionUpdateTest {
   void updateDiscardsDeletedExtensionSubproject(@TempDir Path tempDir) throws IOException {
     // given: решение из копии sol1; подпроект расширения Расширение2 удалён с диска
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var oldMerged = solution.getMergedConfiguration();
     var ext2 = findExtension(solution, "Расширение2");
     var ext2ConfigFile = root.resolve("Расширение2").resolve("src")
@@ -213,7 +213,7 @@ class SolutionUpdateTest {
   void updateWithoutChangesReturnsEmptyReportAndKeepsModel(@TempDir Path tempDir) throws IOException {
     // given
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var oldMerged = solution.getMergedConfiguration();
     var oldExtensions = solution.getExtensions();
     var oldSourceState = solution.getSourceState();
@@ -264,7 +264,7 @@ class SolutionUpdateTest {
     // given: явный список: объект расширения Расширение1 (мутация) и файл конфигурации
     // расширения Расширение2 (touch) — оба пути маршрутизируются своим контейнерам
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
 
     var objectFile = root.resolve("Расширение1").resolve("src").resolve("Catalogs")
       .resolve("Расш1_Справочник3").resolve("Расш1_Справочник3.mdo");
@@ -295,7 +295,7 @@ class SolutionUpdateTest {
   void updateWithOutsideRootPathReportsErrorWithoutMutations(@TempDir Path tempDir) throws IOException {
     // given: путь вне корня решения
     var root = copySol1(tempDir);
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
     var oldMerged = solution.getMergedConfiguration();
     var oldExtensions = solution.getExtensions();
     var outside = tempDir.resolve("outside").resolve("Configuration.mdo");

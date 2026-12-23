@@ -273,7 +273,7 @@ class UpdateBenchmarkTest {
   private static Configuration loadCopiedPack(Path tempDir) throws IOException {
     var packRoot = tempDir.resolve(PACK);
     PathUtils.copyDirectory(Path.of("src", "test", "resources", "ext", "designer", PACK), packRoot);
-    return MDClasses.createConfigurations(packRoot, MDCReadSettings.DEFAULT).stream()
+    return MDClasses.createConfigurations(packRoot, MDCReadSettings.TRACK_CHANGES).stream()
       .filter(Configuration.class::isInstance)
       .map(Configuration.class::cast)
       .findFirst()

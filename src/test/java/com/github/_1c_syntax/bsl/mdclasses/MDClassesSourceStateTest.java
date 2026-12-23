@@ -33,8 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Методы чтения {@link MDClasses} фиксируют {@link SourceState} в контейнерах
- * (поле package-private, тест в том же пакете читает его напрямую).
- * Мутации файловой системы — только на копиях фикстур в {@code @TempDir}.
+ * при включённой опции {@link MDCReadSettings#trackChanges()} (поле package-private,
+ * тест в том же пакете читает его напрямую); без опции — простое сканирование
+ * без кеша изменений. Мутации файловой системы — только на копиях фикстур
+ * в {@code @TempDir}.
  */
 class MDClassesSourceStateTest {
 
@@ -55,7 +57,7 @@ class MDClassesSourceStateTest {
     var root = copyFixture(DESIGNER_CF_FIXTURE, tempDir, "cf");
 
     // when
-    var result = MDClasses.createConfiguration(root);
+    var result = MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
 
     // then
     assertThat(result).isInstanceOf(Configuration.class);
@@ -73,7 +75,7 @@ class MDClassesSourceStateTest {
     var root = copyFixture(EDT_CONFIGURATION_FIXTURE, tempDir, "configuration");
 
     // when
-    var result = MDClasses.createConfiguration(root);
+    var result = MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
 
     // then
     assertThat(result).isInstanceOf(Configuration.class);
@@ -92,7 +94,7 @@ class MDClassesSourceStateTest {
     var configurationFile = root.resolve("Configuration.xml");
 
     // when
-    var result = MDClasses.createConfiguration(configurationFile);
+    var result = MDClasses.createConfiguration(configurationFile, MDCReadSettings.TRACK_CHANGES);
 
     // then: корень — родитель файла
     assertThat(result).isInstanceOf(Configuration.class);
@@ -110,7 +112,7 @@ class MDClassesSourceStateTest {
     var configurationFile = root.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
 
     // when
-    var result = MDClasses.createConfiguration(configurationFile);
+    var result = MDClasses.createConfiguration(configurationFile, MDCReadSettings.TRACK_CHANGES);
 
     // then: корень — каталог проекта, тот же корень, который выводит EDTReader
     assertThat(result).isInstanceOf(Configuration.class);
@@ -133,7 +135,7 @@ class MDClassesSourceStateTest {
     var reportFile = srcDir.resolve("erf").resolve("ТестовыйВнешнийОтчет.xml");
 
     // when
-    var result = MDClasses.createExternalSource(reportFile);
+    var result = MDClasses.createExternalSource(reportFile, MDCReadSettings.TRACK_CHANGES);
 
     // then: корень — каталог файла
     assertThat(result).isInstanceOf(ExternalReport.class);
@@ -151,7 +153,7 @@ class MDClassesSourceStateTest {
       .resolve("ТестовыйВнешнийОтчет").resolve("ТестовыйВнешнийОтчет.mdo");
 
     // when
-    var result = MDClasses.createExternalSource(reportFile);
+    var result = MDClasses.createExternalSource(reportFile, MDCReadSettings.TRACK_CHANGES);
 
     // then
     assertThat(result).isInstanceOf(ExternalReport.class);
@@ -168,7 +170,7 @@ class MDClassesSourceStateTest {
     var processorFile = srcDir.resolve("epf").resolve("ТестоваяВнешняяОбработка.xml");
 
     // when
-    var result = MDClasses.createExternalSource(processorFile);
+    var result = MDClasses.createExternalSource(processorFile, MDCReadSettings.TRACK_CHANGES);
 
     // then
     assertThat(result).isInstanceOf(ExternalDataProcessor.class);
@@ -186,7 +188,7 @@ class MDClassesSourceStateTest {
     var processorFile = srcDir.resolve("epf").resolve("ТестоваяВнешняяОбработка.xml");
 
     // when
-    var results = MDClasses.createExternalSources(srcDir);
+    var results = MDClasses.createExternalSources(srcDir, MDCReadSettings.TRACK_CHANGES);
 
     // then: метаданные чтения зафиксированы у каждого контейнера списка,
     // корень — каталог файла описания
@@ -218,7 +220,7 @@ class MDClassesSourceStateTest {
       .resolve("ТестоваяВнешняяОбработка").resolve("ТестоваяВнешняяОбработка.mdo");
 
     // when
-    var results = MDClasses.createExternalSources(srcDir);
+    var results = MDClasses.createExternalSources(srcDir, MDCReadSettings.TRACK_CHANGES);
 
     // then
     assertThat(results).hasSize(2);
@@ -260,7 +262,7 @@ class MDClassesSourceStateTest {
     var root = copyFixture(EDT_SOLUTION_FIXTURE, tempDir, "sol1");
 
     // when
-    var solution = MDClasses.createSolution(root);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
 
     // then
     assertThat(solution).isNotSameAs(Solution.EMPTY);
@@ -289,6 +291,66 @@ class MDClassesSourceStateTest {
     // then: пустышка (EMPTY) возвращается без мутаций — его sourceState не фиксируется
     assertThat(solution).isSameAs(Solution.EMPTY);
     assertThat(Solution.EMPTY.getSourceState()).isNull();
+  }
+
+  @Test
+  void createConfigurationWithoutTrackChangesDoesNotCaptureSourceState(@TempDir Path tempDir) throws IOException {
+    // given: простое чтение без опции отслеживания изменений
+    var root = copyFixture(DESIGNER_CF_FIXTURE, tempDir, "cf");
+
+    // when
+    var result = MDClasses.createConfiguration(root);
+
+    // then: кеш состояния не создаётся — режим простого сканирования
+    assertThat(result).isInstanceOf(Configuration.class);
+    var configuration = (Configuration) result;
+    assertThat(configuration.sourceState).isNull();
+
+    // update() без зафиксированного состояния — ошибка в отчёте, модель не мутируется
+    var report = configuration.update();
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors().get(0).message()).contains("не читался с диска");
+    assertThat(configuration.getCatalogs()).as("модель не мутирована").isNotEmpty();
+  }
+
+  @Test
+  void createSolutionWithoutTrackChangesDoesNotCaptureSourceState(@TempDir Path tempDir) throws IOException {
+    // given: простое чтение решения без опции отслеживания изменений
+    var root = copyFixture(EDT_SOLUTION_FIXTURE, tempDir, "sol1");
+
+    // when
+    var solution = MDClasses.createSolution(root);
+
+    // then: кеш состояния решения не создаётся
+    assertThat(solution).isNotSameAs(Solution.EMPTY);
+    assertThat(solution.getSourceState()).isNull();
+
+    // update() без зафиксированного состояния — ошибка в отчёте без мутаций
+    var report = solution.update();
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
+    assertThat(report.getErrors().get(0).message()).contains("не читалось с диска");
+  }
+
+  @Test
+  void createExternalSourceWithoutTrackChangesDoesNotCaptureSourceState(@TempDir Path tempDir) throws IOException {
+    // given: простое чтение внешнего отчёта без опции отслеживания изменений
+    var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC_FIXTURE, tempDir, "external-src");
+    var reportFile = srcDir.resolve("erf").resolve("ТестовыйВнешнийОтчет.xml");
+
+    // when
+    var result = MDClasses.createExternalSource(reportFile);
+
+    // then: кеш состояния не создаётся, update() — ошибка в отчёте
+    assertThat(result).isInstanceOf(ExternalReport.class);
+    var report = (ExternalReport) result;
+    assertThat(report.sourceState).isNull();
+
+    var updateReport = report.update();
+    assertThat(updateReport.hasErrors()).isTrue();
+    assertThat(updateReport.getChanges()).isEmpty();
+    assertThat(updateReport.getErrors().get(0).message()).contains("не читался с диска");
   }
 
   private static SourceState sourceStateOf(MDClass result) {

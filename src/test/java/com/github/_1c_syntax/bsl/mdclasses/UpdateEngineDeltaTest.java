@@ -67,7 +67,7 @@ class UpdateEngineDeltaTest {
   void deltaReportsReloadedForMutatedObject(@TempDir Path tempDir) throws IOException {
     // given: конфигурация из копии фикстура; мутация XML-копии объекта
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var childrenBefore = List.copyOf(configuration.getChildren());
 
@@ -101,7 +101,7 @@ class UpdateEngineDeltaTest {
   void deltaKeepsIdentityOfUnchangedObjectsInFreshOrder(@TempDir Path tempDir) throws IOException {
     // given: перечитываний нет — все объекты фикстуры неизменны
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var oldEnum = findEnum(configuration);
     var childrenBefore = List.copyOf(configuration.getChildren());
@@ -126,7 +126,7 @@ class UpdateEngineDeltaTest {
     // given: файл объекта добавлен в копию и файл конфигурации обновлён
     // (кейс (c)):Enums/Перечисление2.xml + <Enum>Перечисление2</Enum>
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = List.copyOf(configuration.getChildren());
 
     var sourceEnum = Files.readString(root.resolve("Enums").resolve("Перечисление1.xml"));
@@ -160,7 +160,7 @@ class UpdateEngineDeltaTest {
   void deltaReportsDeletedForObjectRemovedFromSource(@TempDir Path tempDir) throws IOException {
     // given: файл объекта удалён из копии и из состава (кейс (d))
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldEnum = findEnum(configuration);
     var childrenBefore = List.copyOf(configuration.getChildren());
 
@@ -192,7 +192,7 @@ class UpdateEngineDeltaTest {
     // given: файл объекта переименован и файл конфигурации обновлён — старый fullName
     // исчез, новый появился (кейс (e))
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldEnum = findEnum(configuration);
     var childrenBefore = List.copyOf(configuration.getChildren());
 

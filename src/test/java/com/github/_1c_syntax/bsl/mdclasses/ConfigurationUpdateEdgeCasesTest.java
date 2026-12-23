@@ -68,7 +68,7 @@ class ConfigurationUpdateEdgeCasesTest {
     // given: переименование справочника Справочник1 -> Справочник2: файл объекта,
     // каталог объекта (модули и формы лежат внутри) и запись состава в файле конфигурации
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     var oldEnum = findEnum(configuration);
 
@@ -126,7 +126,7 @@ class ConfigurationUpdateEdgeCasesTest {
   void updateAfterRenameDetectsChangesInNewObjectFile(@TempDir Path tempDir) throws IOException {
     // given: переименование Справочник1 -> Справочник2 — как в кейсе (a)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
 
     var catalogsDir = root.resolve("Catalogs");
     Files.move(catalogsDir.resolve("Справочник1.xml"), catalogsDir.resolve("Справочник2.xml"));
@@ -169,7 +169,7 @@ class ConfigurationUpdateEdgeCasesTest {
     // (состав читается только из дочерних элементов файла конфигурации,
     // поэтому пути нет в маппинге «файл — объект-владелец»)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = List.copyOf(configuration.getChildren());
     var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
     var unknownFile = root.resolve("Catalogs").resolve("НовыйОбъект.xml");
@@ -203,7 +203,7 @@ class ConfigurationUpdateEdgeCasesTest {
   void updateNoArgsAfterTrustedUpdateReturnsEmptyReport(@TempDir Path tempDir) throws IOException {
     // given: мутация файла объекта — доверенный список явно передаёт файл
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var objectFile = root.resolve("Catalogs").resolve("Справочник1.xml");
     Files.writeString(objectFile, Files.readString(objectFile)
       .replace("<Hierarchical>false</Hierarchical>", "<Hierarchical>true</Hierarchical>"));
@@ -232,7 +232,7 @@ class ConfigurationUpdateEdgeCasesTest {
   void updateWithPathOutsideRootReportsErrorAndKeepsModelUntouched(@TempDir Path tempDir) throws IOException {
     // given
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = List.copyOf(configuration.getChildren());
     var stateBefore = configuration.getSourceState();
     var outside = root.resolve("..").resolve("вне.xml");
@@ -261,7 +261,7 @@ class ConfigurationUpdateEdgeCasesTest {
     // given: файл объекта исчез с диска, но запись в файле конфигурации сохранена
     // (реальная несогласованность: состав файла конфигурации по-прежнему содержит объект)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
 
     Files.delete(root.resolve("Catalogs").resolve("Справочник1.xml"));

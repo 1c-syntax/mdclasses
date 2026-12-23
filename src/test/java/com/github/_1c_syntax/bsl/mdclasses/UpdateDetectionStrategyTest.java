@@ -220,7 +220,7 @@ class UpdateDetectionStrategyTest {
   }
 
   private static Configuration loadConfiguration(Path packRoot) {
-    return MDClasses.createConfigurations(packRoot, MDCReadSettings.DEFAULT).stream()
+    return MDClasses.createConfigurations(packRoot, MDCReadSettings.TRACK_CHANGES).stream()
       .filter(Configuration.class::isInstance)
       .map(Configuration.class::cast)
       .findFirst()

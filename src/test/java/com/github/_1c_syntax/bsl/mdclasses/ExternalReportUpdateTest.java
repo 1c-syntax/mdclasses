@@ -65,7 +65,7 @@ class ExternalReportUpdateTest {
     // given: внешний отчет из копии designer-фикстура; мутация имени в файле описания
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("erf").resolve(OLD_NAME + ".xml");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var identity = report;
     var childrenBefore = report.getChildren(); // прогрев кэша дочерних объектов
     assertThat(report.getName()).isEqualTo(OLD_NAME);
@@ -97,7 +97,7 @@ class ExternalReportUpdateTest {
     var srcDir = copyFixture(EDT_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("ExternalReports")
       .resolve(OLD_NAME).resolve(OLD_NAME + ".mdo");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = report.getChildren(); // прогрев кэша дочерних объектов
     assertThat(report.getName()).isEqualTo(OLD_NAME);
 
@@ -125,7 +125,7 @@ class ExternalReportUpdateTest {
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("erf");
     var descriptionFile = root.resolve(OLD_NAME + ".xml");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = report.getForms();
 
     var formDataFile = root.resolve(OLD_NAME)
@@ -154,7 +154,7 @@ class ExternalReportUpdateTest {
     var srcDir = copyFixture(EDT_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("ExternalReports").resolve(OLD_NAME);
     var descriptionFile = root.resolve(OLD_NAME + ".mdo");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = report.getForms();
 
     var formDataFile = root.resolve("Forms").resolve("ФормаОтчета").resolve("Form.form");
@@ -181,7 +181,7 @@ class ExternalReportUpdateTest {
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("erf");
     var descriptionFile = root.resolve(OLD_NAME + ".xml");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
 
     var newFile = root.resolve("НовыйМодуль.bsl");
     Files.writeString(newFile, "Процедура Тест()\nКонецПроцедуры");
@@ -206,7 +206,7 @@ class ExternalReportUpdateTest {
     // given: файл описания испорчен в невалидный XML
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("erf").resolve(OLD_NAME + ".xml");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = report.getForms();
     Files.writeString(descriptionFile, "<MetaDataObject><ExternalReport><Name>unclosed");
 
@@ -236,7 +236,7 @@ class ExternalReportUpdateTest {
     var srcDir = copyFixture(EDT_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("ExternalReports")
       .resolve(OLD_NAME).resolve(OLD_NAME + ".mdo");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = report.getForms();
     Files.writeString(descriptionFile, "<mdclass:ExternalReport><name>unclosed");
 
@@ -261,7 +261,7 @@ class ExternalReportUpdateTest {
     // given: с момента чтения ничего не менялось
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("erf").resolve(OLD_NAME + ".xml");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = report.getForms();
 
     // when
@@ -319,7 +319,7 @@ class ExternalReportUpdateTest {
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("erf");
     var descriptionFile = root.resolve(OLD_NAME + ".xml");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
 
     // when: явный путь в дереве источника
     var moduleFile = root.resolve(OLD_NAME).resolve("Ext").resolve("ObjectModule.bsl");
@@ -337,7 +337,7 @@ class ExternalReportUpdateTest {
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("erf");
     var descriptionFile = root.resolve(OLD_NAME + ".xml");
-    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile);
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
 
     // when: путь вне корня контейнера (соседний источник в том же src)
     var outsideFile = srcDir.resolve("epf").resolve("ТестоваяВнешняяОбработка.xml");

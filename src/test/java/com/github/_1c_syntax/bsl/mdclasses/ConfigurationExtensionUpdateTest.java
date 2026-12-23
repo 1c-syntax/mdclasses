@@ -272,7 +272,7 @@ class ConfigurationExtensionUpdateTest {
   }
 
   private static ConfigurationExtension readExtension(Path root) {
-    return (ConfigurationExtension) MDClasses.createConfiguration(root);
+    return (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
   }
 
   /** Путь к файлу конфигурации расширения: {@code <корень>/src/Configuration/Configuration.mdo} */

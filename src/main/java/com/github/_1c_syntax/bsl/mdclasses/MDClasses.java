@@ -104,8 +104,19 @@ public class MDClasses {
    * @return Конфигурация или расширение
    */
   public MDClass createExternalSource(Path mdoPath) {
-    var result = MDOReader.readExternalSource(mdoPath);
-    captureSourceState(mdoPath, result, MDCReadSettings.SKIP_SUPPORT);
+    return createExternalSource(mdoPath, MDCReadSettings.SKIP_SUPPORT);
+  }
+
+  /**
+   * Создает внешнюю обработку или внешний отчет по указанному пути
+   *
+   * @param mdoPath      Путь к файлу описания обработки или отчета
+   * @param readSettings Настройки чтения
+   * @return Конфигурация или расширение
+   */
+  public MDClass createExternalSource(Path mdoPath, MDCReadSettings readSettings) {
+    var result = MDOReader.readExternalSource(mdoPath, readSettings);
+    captureSourceState(mdoPath, result, readSettings);
     return result;
   }
 
@@ -252,11 +263,13 @@ public class MDClasses {
   /**
    * Фиксирует в контейнере состояние дерева исходников при чтении (маркеры
    * файлов mtime+size): {@code update()} сверяет с ними свежий обход и находит
-   * изменённые файлы. Пустышки (EMPTY) пропускаются — они разделяемые, изменение
+   * изменённые файлы. Фиксация выполняется только при включённой опции
+   * {@link MDCReadSettings#trackChanges()} — иначе режим простого сканирования
+   * без кеша изменений. Пустышки (EMPTY) пропускаются — они разделяемые, изменение
    * запрещено; ошибка обхода логируется и чтение контейнера не ломает.
    */
   private void captureSourceState(Path path, MDClass result, MDCReadSettings readSettings) {
-    if (path == null) {
+    if (path == null || !readSettings.trackChanges()) {
       return;
     }
     // Пустышки (EMPTY) пропускаем — не изменяем
@@ -291,11 +304,13 @@ public class MDClasses {
   /**
    * Фиксирует состояние дерева исходников всего решения при чтении (маркеры
    * файлов mtime+size): {@code update()} сверяет с ними свежий обход и находит
-   * изменённые файлы. Пустышку (EMPTY) пропускаем — изменение запрещено;
+   * изменённые файлы. Фиксация выполняется только при включённой опции
+   * {@link MDCReadSettings#trackChanges()} — иначе режим простого сканирования
+   * без кеша изменений. Пустышку (EMPTY) пропускаем — изменение запрещено;
    * ошибка обхода логируется и чтение решения не ломает.
    */
   private void captureSolutionSourceState(Solution solution, Path sourcePath, MDCReadSettings readSettings) {
-    if (solution == Solution.EMPTY) {
+    if (solution == Solution.EMPTY || !readSettings.trackChanges()) {
       return;
     }
     SourceState state;

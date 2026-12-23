@@ -351,7 +351,7 @@ class MDMergerMergeTest {
     PathUtils.copyDirectory(basePath(isEDT, basePack), baseRoot);
     PathUtils.copyDirectory(basePath(isEDT, extPack), extRoot);
 
-    var settings = MDCReadSettings.DEFAULT;
+    var settings = MDCReadSettings.TRACK_CHANGES;
     var base = (Configuration) MDClasses.createConfigurations(baseRoot, settings).stream()
       .filter(Configuration.class::isInstance)
       .findFirst().orElseThrow();

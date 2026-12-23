@@ -64,7 +64,7 @@ class ExternalDataProcessorUpdateTest {
     // given: внешняя обработка из копии designer-фикстура; мутация имени в файле описания
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("epf").resolve(OLD_NAME + ".xml");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var identity = processor;
     var childrenBefore = processor.getChildren(); // прогрев кэша дочерних объектов
     assertThat(processor.getName()).isEqualTo(OLD_NAME);
@@ -96,7 +96,7 @@ class ExternalDataProcessorUpdateTest {
     var srcDir = copyFixture(EDT_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("ExternalDataProcessors")
       .resolve(OLD_NAME).resolve(OLD_NAME + ".mdo");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var childrenBefore = processor.getChildren(); // прогрев кэша дочерних объектов
     assertThat(processor.getName()).isEqualTo(OLD_NAME);
 
@@ -124,7 +124,7 @@ class ExternalDataProcessorUpdateTest {
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("epf");
     var descriptionFile = root.resolve(OLD_NAME + ".xml");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = processor.getForms();
 
     var formDataFile = root.resolve(OLD_NAME)
@@ -153,7 +153,7 @@ class ExternalDataProcessorUpdateTest {
     var srcDir = copyFixture(EDT_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("ExternalDataProcessors").resolve(OLD_NAME);
     var descriptionFile = root.resolve(OLD_NAME + ".mdo");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = processor.getForms();
 
     var formDataFile = root.resolve("Forms").resolve("Форма").resolve("Form.form");
@@ -182,7 +182,7 @@ class ExternalDataProcessorUpdateTest {
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("epf");
     var descriptionFile = root.resolve(OLD_NAME + ".xml");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
 
     var newFile = root.resolve("НовыйМодуль.bsl");
     Files.writeString(newFile, "Процедура Тест()\nКонецПроцедуры");
@@ -207,7 +207,7 @@ class ExternalDataProcessorUpdateTest {
     // given: файл описания испорчен в невалидный XML
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("epf").resolve(OLD_NAME + ".xml");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = processor.getForms();
     Files.writeString(descriptionFile, "<MetaDataObject><ExternalDataProcessor><Name>unclosed");
 
@@ -238,7 +238,7 @@ class ExternalDataProcessorUpdateTest {
     var srcDir = copyFixture(EDT_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("ExternalDataProcessors")
       .resolve(OLD_NAME).resolve(OLD_NAME + ".mdo");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = processor.getForms();
     Files.writeString(descriptionFile, "<mdclass:ExternalDataProcessor><name>unclosed");
 
@@ -263,7 +263,7 @@ class ExternalDataProcessorUpdateTest {
     // given: с момента чтения ничего не менялось
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var descriptionFile = srcDir.resolve("epf").resolve(OLD_NAME + ".xml");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var formsBefore = processor.getForms();
 
     // when
@@ -310,7 +310,7 @@ class ExternalDataProcessorUpdateTest {
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("epf");
     var descriptionFile = root.resolve(OLD_NAME + ".xml");
-    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile);
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
 
     // when: явный путь в дереве источника
     var moduleFile = root.resolve(OLD_NAME).resolve("Ext").resolve("ObjectModule.bsl");

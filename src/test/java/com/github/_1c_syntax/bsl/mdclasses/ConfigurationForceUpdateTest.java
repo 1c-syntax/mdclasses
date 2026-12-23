@@ -84,7 +84,7 @@ class ConfigurationForceUpdateTest {
   void forceUpdateWithoutDiskChangesReloadsAllObjectsAndKeepsContainerIdentity(@TempDir Path tempDir) throws IOException {
     // given: конфигурация из копии фикстура; на диске с момента чтения ничего не менялось
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var containerBefore = configuration;
     var childrenBefore = List.copyOf(configuration.getChildren());
     var containerRefBefore = configuration.getMdoReference();
@@ -125,7 +125,7 @@ class ConfigurationForceUpdateTest {
     // (DescriptionLength 25 -> 26) + восстановление исходного mtime
     // (образец — UpdateDetectionStrategyTest.sameSizeContentChangeWithRestoredMtimeIsFalseNegative)
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var oldCatalog = findCatalog(configuration);
     assertThat(oldCatalog.getDescriptionLength()).isEqualTo(25);
 
@@ -173,7 +173,7 @@ class ConfigurationForceUpdateTest {
     // (образец — кейс (b) ConfigurationUpdateEdgeCasesTest): состав читается только
     // из дочерних элементов файла конфигурации, поэтому пути нет в маппинге «файл — объект-владелец»
     var root = copyDesignerFixture(tempDir);
-    var configuration = (Configuration) MDClasses.createConfiguration(root);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var containerRefBefore = configuration.getMdoReference();
     var unknownFile = root.resolve("Catalogs").resolve("НовыйОбъект.xml");
     Files.writeString(unknownFile,
@@ -357,7 +357,7 @@ class ConfigurationForceUpdateTest {
   }
 
   private static ConfigurationExtension readExtension(Path root) {
-    return (ConfigurationExtension) MDClasses.createConfiguration(root);
+    return (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
   }
 
   private static Catalog findCatalog(Configuration configuration) {
