@@ -565,7 +565,7 @@ class UpdateEngine {
     var deltaChanges = new ArrayList<>(delta.changes());
     // 1. Заголовок контейнера при изменении файла конфигурации или файлов
     // модулей контейнера
-    var headerFailed = false;
+    var headerReloaded = false;
     if (detect.compositionChanged() || containerModuleChanged) {
       var freshContainer = MDOReader.readConfiguration(root, state.getReadSettings());
       if (container instanceof Configuration cfg) {
@@ -575,25 +575,24 @@ class UpdateEngine {
           cfg.copyHeaderFrom(freshCfg); // package-метод: скаляры через сеттеры
           deltaChanges.add(new UpdateReport.Change(
             freshCfg.getMdoReference(), UpdateReport.Kind.RELOADED));
+          headerReloaded = true;
         } else {
           errors.add(new UpdateReport.Error(compositionFile, null,
             "Не удалось перечитать заголовок контейнера: " + compositionFile));
-          headerFailed = true;
         }
       } else if (container instanceof ConfigurationExtension ext) {
         if (freshContainer instanceof ConfigurationExtension freshExt) {
           ext.copyHeaderFrom(freshExt); // package-метод: скаляры через сеттеры
           deltaChanges.add(new UpdateReport.Change(
             freshExt.getMdoReference(), UpdateReport.Kind.RELOADED));
+          headerReloaded = true;
         } else {
           errors.add(new UpdateReport.Error(compositionFile, null,
             "Не удалось перечитать заголовок контейнера: " + compositionFile));
-          headerFailed = true;
         }
       } else {
         errors.add(new UpdateReport.Error(compositionFile, null,
           "Не удалось перечитать заголовок контейнера: " + compositionFile));
-        headerFailed = true;
       }
     }
     // 2. Дети: плоский список в свежем порядке + группировка по типу, подмена списков по типам
@@ -619,7 +618,7 @@ class UpdateEngine {
       }
     }
     sourceStateSetter.accept(reconcileMarkers(state, freshState, detect, compositionFile,
-      headerFailed, failedNames, appliedNames, freshNames));
+      headerReloaded, failedNames, appliedNames, freshNames));
     return UpdateReport.of(deltaChanges, List.copyOf(errors));
   }
 
@@ -628,8 +627,9 @@ class UpdateEngine {
    * для применённых данных. Правила:
    * <ul>
    *   <li>файлы уровня контейнера (файл конфигурации, файлы модулей контейнера)
-   *       — публикуются при успехе перечитывания заголовка, при сбое сохраняют
-   *       прежний маркер (подвешенное состояние);</li>
+   *       — публикуются только после успешного перечитывания заголовка; если
+   *       заголовок не перечитывался или перечитывание упало, прежний маркер
+   *       сохранён (подвешенное состояние): публикация поглотила бы изменение;</li>
    *   <li>файл с успешно перечитанным или созданным владельцем — публикуется;</li>
    *   <li>файл с упавшим перечитыванием владельца — сохраняет прежний маркер
    *       (подвешенное состояние): публикация поглотила бы изменение;</li>
@@ -647,7 +647,7 @@ class UpdateEngine {
     SourceState freshState,
     DetectResult detect,
     Path compositionFile,
-    boolean headerFailed,
+    boolean headerReloaded,
     Set<String> failedNames,
     Set<String> appliedNames,
     Set<String> freshNames
@@ -680,10 +680,11 @@ class UpdateEngine {
       }
       if (file.equals(compositionFile)
         || isContainerModuleFile(file, state.getConfigurationSource(), state.getRoot())) {
-        if (!headerFailed) {
+        if (headerReloaded) {
           putFreshMarker(newMarkers, file);
         }
-        // при сбое заголовка прежний маркер сохранён (подвешенное состояние)
+        // заголовок не перечитывался или перечитывание упало — прежний маркер
+        // сохранён (подвешенное состояние)
         continue;
       }
       var ownerOpt = freshState.ownerOf(file);
