@@ -193,13 +193,20 @@ class UpdateEngine {
    * и добавляется Error); старые экземпляры, отсутствующие в свежем порядке
    * → {@code DELETED}. Переименование представлено парой {@code DELETED}(старая
    * ссылка) + {@code CREATED}(новая ссылка) без перепривязки зависимых объектов.
+   * Встроенные языки EDT (отдельного дескриптора не имеют) standalone-чтению
+   * не подвергаются: имена новых языков откладываются
+   * ({@code pendingInlineLanguages}) до обновления данными свежего контейнера
+   * (перечитывание заголовка). Для форматов с отдельными дескрипторами языков
+   * (Конфигуратор) чтение сохраняется.
    * Фаза не мутирует модель: подмена экземпляров в контейнере относится
    * к фазе применения.
    */
   DeltaResult delta(MDClass container, List<String> freshOrder,
-                    Map<String, Object> reloaded, Path root, MDCReadSettings settings) {
+                    Map<String, Object> reloaded, Path root,
+                    ConfigurationSource configurationSource, MDCReadSettings settings) {
     var errors = new ArrayList<UpdateReport.Error>();
     var failedNames = new LinkedHashSet<String>();
+    var pendingInlineLanguages = new ArrayList<String>();
     var oldChildren = new HashMap<String, MD>();
     for (var child : container.getChildren()) {
       oldChildren.put(child.getMdoReference().getMdoRef(ScriptVariant.ENGLISH), child);
@@ -224,6 +231,13 @@ class UpdateEngine {
         continue;
       }
       // новый объект — читается в фазе подготовки; ошибка → объект пропускается
+      if (isInlineEdtLanguage(configurationSource, fullName)) {
+        // у встроенного языка EDT отдельного дескриптора нет: standalone-чтение
+        // завершилось бы ошибкой — имя откладывается до обновления данными
+        // свежего контейнера (фаза перечитывания заголовка)
+        pendingInlineLanguages.add(fullName);
+        continue;
+      }
       var created = MDOReader.read(root, fullName, settings);
       if (created instanceof MD md) {
         freshObjects.put(fullName, md);
@@ -242,7 +256,24 @@ class UpdateEngine {
           entry.getValue().getMdoReference(), UpdateReport.Kind.DELETED));
       }
     }
-    return new DeltaResult(freshObjects, deltaChanges, errors, failedNames);
+    return new DeltaResult(freshObjects, deltaChanges, errors, failedNames, pendingInlineLanguages);
+  }
+
+  /**
+   * Встроенный язык EDT: в формате EDT языки хранятся в узле {@code <languages>}
+   * файла конфигурации и отдельного дескриптора не имеют (в отличие от
+   * Конфигуратора, где у языка есть свой файл)
+   */
+  private static boolean isInlineEdtLanguage(ConfigurationSource configurationSource, String fullName) {
+    if (configurationSource != ConfigurationSource.EDT) {
+      return false;
+    }
+    var dot = fullName.indexOf('.');
+    if (dot < 0) {
+      return false;
+    }
+    var typeOpt = MDOType.fromValue(fullName.substring(0, dot));
+    return typeOpt.isPresent() && typeOpt.get() == MDOType.LANGUAGE;
   }
 
   /**
@@ -252,15 +283,21 @@ class UpdateEngine {
    * данные языка переживают изменение файла. Свежее чтение контейнера (подмена
    * заголовка) содержит свежие данные: для языка с изменившимися данными старый
    * экземпляр заменяется свежим; неизменённый язык сохраняет идентичность.
+   * Дополнительно разрешает отложенные имена новых встроенных языков
+   * (дельта-фаза): данные берутся из свежего списка языков — новый язык
+   * добавляется в свежие объекты и репортится CREATED; имя, не найденное
+   * в свежем списке, репортится ошибкой (молча потерять язык недопустимо).
    *
    * @param freshLanguages языки свежепрочитанного контейнера
    * @param delta          результат дельты (карта свежих объектов — мутабельна)
    * @param container      старый контейнер
+   * @return изменения для отчёта, ошибки и неудавшиеся имена по встроенным языкам
    */
-  private static void refreshInlineLanguages(List<Language> freshLanguages, DeltaResult delta, MDClass container) {
-    if (freshLanguages.isEmpty()) {
-      return;
-    }
+  private static InlineLanguageRefresh refreshInlineLanguages(
+    List<Language> freshLanguages, DeltaResult delta, MDClass container) {
+    var changes = new ArrayList<UpdateReport.Change>();
+    var errors = new ArrayList<UpdateReport.Error>();
+    var failedNames = new LinkedHashSet<String>();
     var oldChildren = new HashMap<String, MD>();
     for (var child : container.getChildren()) {
       oldChildren.put(child.getMdoReference().getMdoRef(ScriptVariant.ENGLISH), child);
@@ -275,6 +312,31 @@ class UpdateEngine {
         delta.freshObjects().put(fullName, freshLanguage);
       }
     }
+    for (var pendingName : delta.pendingInlineLanguages()) {
+      var freshLanguage = findLanguage(freshLanguages, pendingName);
+      if (freshLanguage != null) {
+        delta.freshObjects().put(pendingName, freshLanguage);
+        changes.add(new UpdateReport.Change(
+          freshLanguage.getMdoReference(), UpdateReport.Kind.CREATED));
+      } else {
+        errors.add(new UpdateReport.Error(null, refOf(pendingName),
+          "Не удалось прочитать новый объект: " + pendingName));
+        failedNames.add(pendingName);
+      }
+    }
+    return new InlineLanguageRefresh(changes, errors, failedNames);
+  }
+
+  /**
+   * Язык по полному имени «Type.Имя» из списка языков
+   */
+  private static @Nullable Language findLanguage(List<Language> languages, String fullName) {
+    for (var language : languages) {
+      if (language.getMdoReference().getMdoRef(ScriptVariant.ENGLISH).equals(fullName)) {
+        return language;
+      }
+    }
+    return null;
   }
 
   /**
@@ -636,7 +698,8 @@ class UpdateEngine {
     var failedNames = new LinkedHashSet<>(reload.failedNames());
 
     // ФАЗА DELTA: порядок из свежего чтения; переиспользование/перечитывание/создание/удаление
-    var delta = delta(container, freshOrder, reload.reloaded(), root, state.getReadSettings());
+    var delta = delta(container, freshOrder, reload.reloaded(), root,
+      state.getConfigurationSource(), state.getReadSettings());
     errors.addAll(delta.errors());
     failedNames.addAll(delta.failedNames());
 
@@ -651,9 +714,13 @@ class UpdateEngine {
     // Мутабельная копия изменений — для RELOADED контейнера при смене заголовка
     var deltaChanges = new ArrayList<>(delta.changes());
     // 1. Заголовок контейнера при изменении файла конфигурации или файлов
-    // модулей контейнера
+    // модулей контейнера; также при отложенных именах новых встроенных языков:
+    // их данные берутся из свежего чтения контейнера (даже если путь файла
+    // конфигурации не помечен изменённым — например, при обновлении по
+    // явному списку без этого пути)
     var headerReloaded = false;
-    if (detect.compositionChanged() || containerOwnedFileChanged) {
+    if (detect.compositionChanged() || containerOwnedFileChanged
+      || !delta.pendingInlineLanguages().isEmpty()) {
       var freshContainer = MDOReader.readConfiguration(root, state.getReadSettings());
       if (container instanceof Configuration cfg) {
         // несовпадение вида: отслеживаемый дескриптор заменён дескриптором
@@ -670,9 +737,12 @@ class UpdateEngine {
         // копирование его пустого заголовка стёрло бы данные контейнера
         if (freshContainer instanceof Configuration freshCfg && freshContainer != Configuration.EMPTY) {
           cfg.copyHeaderFrom(freshCfg); // package-метод: скаляры через сеттеры
-          refreshInlineLanguages(freshCfg.getLanguages(), delta, container);
+          var refreshed = refreshInlineLanguages(freshCfg.getLanguages(), delta, container);
           deltaChanges.add(new UpdateReport.Change(
             freshCfg.getMdoReference(), UpdateReport.Kind.RELOADED));
+          deltaChanges.addAll(refreshed.changes());
+          errors.addAll(refreshed.errors());
+          failedNames.addAll(refreshed.failedNames());
           headerReloaded = true;
         } else {
           errors.add(new UpdateReport.Error(compositionFile, null,
@@ -690,9 +760,12 @@ class UpdateEngine {
         }
         if (freshContainer instanceof ConfigurationExtension freshExt) {
           ext.copyHeaderFrom(freshExt); // package-метод: скаляры через сеттеры
-          refreshInlineLanguages(freshExt.getLanguages(), delta, container);
+          var refreshed = refreshInlineLanguages(freshExt.getLanguages(), delta, container);
           deltaChanges.add(new UpdateReport.Change(
             freshExt.getMdoReference(), UpdateReport.Kind.RELOADED));
+          deltaChanges.addAll(refreshed.changes());
+          errors.addAll(refreshed.errors());
+          failedNames.addAll(refreshed.failedNames());
           headerReloaded = true;
         } else {
           errors.add(new UpdateReport.Error(compositionFile, null,
@@ -953,9 +1026,27 @@ class UpdateEngine {
    * @param errors ошибки чтения новых объектов
    * @param failedNames полные имена объектов с ошибками чтения:
    *                    их файлы сохраняют прежние маркеры (подвешенное состояние)
+   * @param pendingInlineLanguages отложенные имена новых встроенных языков EDT:
+   *                    данные подставляются из свежего списка языков при
+   *                    перечитывании заголовка (см. {@code refreshInlineLanguages})
    */
   record DeltaResult(
     Map<String, MD> freshObjects,
+    List<UpdateReport.Change> changes,
+    List<UpdateReport.Error> errors,
+    Set<String> failedNames,
+    List<String> pendingInlineLanguages
+  ) {
+  }
+
+  /**
+   * Результат обновления встроенных языков данными свежего контейнера.
+   *
+   * @param changes изменения для отчёта: CREATED новых встроенных языков
+   * @param errors ошибки по именам, не найденным в свежем списке языков
+   * @param failedNames неудавшиеся имена: их файлы сохраняют прежние маркеры
+   */
+  record InlineLanguageRefresh(
     List<UpdateReport.Change> changes,
     List<UpdateReport.Error> errors,
     Set<String> failedNames

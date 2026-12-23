@@ -24,6 +24,7 @@ package com.github._1c_syntax.bsl.mdclasses;
 import com.github._1c_syntax.bsl.mdo.Catalog;
 import com.github._1c_syntax.bsl.mdo.Enum;
 import com.github._1c_syntax.bsl.mdo.MD;
+import com.github._1c_syntax.bsl.types.ConfigurationSource;
 import com.github._1c_syntax.bsl.types.MDOType;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import org.apache.commons.io.file.PathUtils;
@@ -78,7 +79,8 @@ class UpdateEngineDeltaTest {
     // when: перечитывание изменённого объекта → дельта (кейс (a))
     var reload = UpdateEngine.reload(root, Set.of(CATALOG_FULL_NAME), MDCReadSettings.DEFAULT);
     var freshOrder = CompositionReader.of(root).compositionFullNames();
-    var delta = UpdateEngine.delta(configuration, freshOrder, reload.reloaded(), root, MDCReadSettings.DEFAULT);
+    var delta = UpdateEngine.delta(
+      configuration, freshOrder, reload.reloaded(), root, ConfigurationSource.DESIGNER, MDCReadSettings.DEFAULT);
 
     // then: RELOADED — новый экземпляр со свежими данными на своей позиции нового порядка;
     // старый экземпляр изменённого объекта не DELETED
@@ -108,7 +110,8 @@ class UpdateEngineDeltaTest {
     var freshOrder = CompositionReader.of(root).compositionFullNames();
 
     // when: дельта с пустой картой перечитанных (кейс (b))
-    var delta = UpdateEngine.delta(configuration, freshOrder, Map.of(), root, MDCReadSettings.DEFAULT);
+    var delta = UpdateEngine.delta(
+      configuration, freshOrder, Map.of(), root, ConfigurationSource.DESIGNER, MDCReadSettings.DEFAULT);
 
     // then: никаких изменений; идентичность сохранена; порядок = порядок источника
     assertThat(delta.errors()).isEmpty();
@@ -140,7 +143,8 @@ class UpdateEngineDeltaTest {
     assertThat(freshOrder).contains(NEW_ENUM_FULL_NAME);
 
     // when
-    var delta = UpdateEngine.delta(configuration, freshOrder, Map.of(), root, MDCReadSettings.DEFAULT);
+    var delta = UpdateEngine.delta(
+      configuration, freshOrder, Map.of(), root, ConfigurationSource.DESIGNER, MDCReadSettings.DEFAULT);
 
     // then: CREATED — экземпляр прочитан с диска, позиция — из источника
     assertThat(delta.errors()).isEmpty();
@@ -173,7 +177,8 @@ class UpdateEngineDeltaTest {
     assertThat(freshOrder).doesNotContain(ENUM_FULL_NAME);
 
     // when
-    var delta = UpdateEngine.delta(configuration, freshOrder, Map.of(), root, MDCReadSettings.DEFAULT);
+    var delta = UpdateEngine.delta(
+      configuration, freshOrder, Map.of(), root, ConfigurationSource.DESIGNER, MDCReadSettings.DEFAULT);
 
     // then: DELETED со ссылкой старого экземпляра; в свежем порядке объекта нет
     assertThat(delta.errors()).isEmpty();
@@ -209,7 +214,8 @@ class UpdateEngineDeltaTest {
     assertThat(freshOrder).doesNotContain(ENUM_FULL_NAME).contains(NEW_ENUM_FULL_NAME);
 
     // when
-    var delta = UpdateEngine.delta(configuration, freshOrder, Map.of(), root, MDCReadSettings.DEFAULT);
+    var delta = UpdateEngine.delta(
+      configuration, freshOrder, Map.of(), root, ConfigurationSource.DESIGNER, MDCReadSettings.DEFAULT);
 
     // then: переименование = DELETED(старый) + CREATED(новый), больше изменений нет —
     // перепривязки ссылок зависимых объектов дельта не выполняет
