@@ -24,6 +24,7 @@ package com.github._1c_syntax.bsl.mdclasses;
 import com.github._1c_syntax.bsl.reader.MDMerger;
 import com.github._1c_syntax.bsl.reader.MDOReader;
 import com.github._1c_syntax.bsl.reader.SourcePaths;
+import com.github._1c_syntax.bsl.types.ConfigurationSource;
 import com.github._1c_syntax.bsl.types.MDOType;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import lombok.experimental.UtilityClass;
@@ -299,7 +300,8 @@ public class MDClasses {
    * @param path         путь к корню исходников или к файлу описания внешнего источника
    * @param readSettings настройки чтения
    * @return зафиксированное состояние или {@code null} — трекинг выключен,
-   *         корень не выводится либо обход не удался
+   *         корень не выводится, источник дескриптора не совпадает с источником
+   *         корня либо обход не удался
    */
   private @Nullable SourceState captureSourceStateBaseline(Path path, MDCReadSettings readSettings) {
     if (path == null || !readSettings.trackChanges()) {
@@ -308,6 +310,19 @@ public class MDClasses {
     // корень выводится так же, как у ридера: маркеры покрывают тот же набор файлов
     var root = SourcePaths.sourceRoot(path);
     if (root == null) {
+      return null;
+    }
+    // источник явного дескриптора должен совпадать с источником корня: ридер
+    // выбирает формат по имени файла описания, а корень определяется по каталогу
+    // (Конфигуратор приоритетнее EDT). При расхождении базовое состояние
+    // фиксируется для чужого формата, и update() применит его состав к модели —
+    // состояние не фиксируется вовсе. Внешние источники (EMPTY) не проверяются:
+    // их чтение не зависит от формата корня
+    var pathSource = MDOReader.getConfigurationSourceByPath(path.toAbsolutePath().normalize());
+    var rootSource = MDOReader.getConfigurationSourceByPath(root);
+    if (pathSource != ConfigurationSource.EMPTY && pathSource != rootSource) {
+      LOGGER.warn("Источник дескриптора {} не совпадает с источником корня {}: "
+        + "базовое состояние чтения не фиксируется", path, root);
       return null;
     }
     try {
