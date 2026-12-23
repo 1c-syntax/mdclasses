@@ -67,8 +67,8 @@ class MDClassesSourceStateTest {
     assertThat(state).isNotNull();
     var normalizedRoot = root.toAbsolutePath().normalize();
     assertThat(state.getRoot()).isEqualTo(normalizedRoot);
-    assertThat(state.getMarkers().keySet())
-      .contains(normalizedRoot.resolve("Configuration.xml"));
+    assertThat(state.getMarkers())
+      .containsKey(normalizedRoot.resolve("Configuration.xml"));
   }
 
   @Test
@@ -85,8 +85,8 @@ class MDClassesSourceStateTest {
     assertThat(state).isNotNull();
     var normalizedRoot = root.toAbsolutePath().normalize();
     assertThat(state.getRoot()).isEqualTo(normalizedRoot);
-    assertThat(state.getMarkers().keySet())
-      .contains(normalizedRoot.resolve("src").resolve("Configuration").resolve("Configuration.mdo"));
+    assertThat(state.getMarkers())
+      .containsKey(normalizedRoot.resolve("src").resolve("Configuration").resolve("Configuration.mdo"));
   }
 
   @Test
@@ -103,8 +103,8 @@ class MDClassesSourceStateTest {
     var state = ((Configuration) result).sourceState;
     assertThat(state).isNotNull();
     assertThat(state.getRoot()).isEqualTo(root.toAbsolutePath().normalize());
-    assertThat(state.getMarkers().keySet())
-      .contains(root.toAbsolutePath().normalize().resolve("Configuration.xml"));
+    assertThat(state.getMarkers())
+      .containsKey(root.toAbsolutePath().normalize().resolve("Configuration.xml"));
   }
 
   @Test
@@ -123,8 +123,8 @@ class MDClassesSourceStateTest {
     var normalizedRoot = root.toAbsolutePath().normalize();
     assertThat(state.getRoot()).isEqualTo(normalizedRoot);
     // маркеры покрывают не только файл конфигурации, но и деревья объектов проекта
-    assertThat(state.getMarkers().keySet())
-      .contains(
+    assertThat(state.getMarkers())
+      .containsKeys(
         configurationFile.toAbsolutePath().normalize(),
         normalizedRoot.resolve("src").resolve("HTTPServices").resolve("HTTPСервис1").resolve("HTTPСервис1.mdo"),
         normalizedRoot.resolve("src").resolve("HTTPServices").resolve("HTTPСервис1").resolve("Module.bsl"));
@@ -144,7 +144,7 @@ class MDClassesSourceStateTest {
     var state = ((ExternalReport) result).sourceState;
     assertThat(state).isNotNull();
     assertThat(state.getRoot()).isEqualTo(reportFile.getParent().toAbsolutePath().normalize());
-    assertThat(state.getMarkers().keySet()).contains(reportFile.toAbsolutePath().normalize());
+    assertThat(state.getMarkers()).containsKey(reportFile.toAbsolutePath().normalize());
   }
 
   @Test
@@ -185,7 +185,7 @@ class MDClassesSourceStateTest {
     var state = ((ExternalReport) result).sourceState;
     assertThat(state).isNotNull();
     assertThat(state.getRoot()).isEqualTo(reportFile.getParent().toAbsolutePath().normalize());
-    assertThat(state.getMarkers().keySet()).contains(reportFile.toAbsolutePath().normalize());
+    assertThat(state.getMarkers()).containsKey(reportFile.toAbsolutePath().normalize());
   }
 
   @Test
@@ -202,7 +202,7 @@ class MDClassesSourceStateTest {
     var state = ((ExternalDataProcessor) result).sourceState;
     assertThat(state).isNotNull();
     assertThat(state.getRoot()).isEqualTo(processorFile.getParent().toAbsolutePath().normalize());
-    assertThat(state.getMarkers().keySet()).contains(processorFile.toAbsolutePath().normalize());
+    assertThat(state.getMarkers()).containsKey(processorFile.toAbsolutePath().normalize());
   }
 
   @Test
@@ -296,8 +296,8 @@ class MDClassesSourceStateTest {
     var normalizedRoot = root.toAbsolutePath().normalize();
     assertThat(state.getRoot()).isEqualTo(normalizedRoot);
     // маркеры покрывают файлы всех подпроектов решения: один обход дерева на всё решение
-    assertThat(state.getMarkers().keySet())
-      .contains(
+    assertThat(state.getMarkers())
+      .containsKeys(
         normalizedRoot.resolve("Конфигурация").resolve("src").resolve("Configuration").resolve("Configuration.mdo"),
         normalizedRoot.resolve("Расширение1").resolve("src").resolve("Configuration").resolve("Configuration.mdo"),
         normalizedRoot.resolve("Расширение2").resolve("src").resolve("Configuration").resolve("Configuration.mdo"),

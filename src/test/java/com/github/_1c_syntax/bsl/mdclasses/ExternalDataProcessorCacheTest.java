@@ -75,8 +75,7 @@ class ExternalDataProcessorCacheTest {
 
     // then: кэш пересчитан от нового входа — другой экземпляр с добавленным модулем
     var l2 = epf.getAllModules();
-    assertThat(l2).isNotSameAs(l1);
-    assertThat(l2).contains(extraModule);
+    assertThat(l2).isNotSameAs(l1).contains(extraModule);
 
     // и: повторный вызов кэширует новое значение
     assertThat(epf.getAllModules()).isSameAs(l2);

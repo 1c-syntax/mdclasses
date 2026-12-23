@@ -498,6 +498,7 @@ public class Configuration implements CF {
   /**
    * Возвращает все модули конфигурации
    */
+  @Override
   public List<Module> getAllModules() {
     return allModules.getOrCompute();
   }
@@ -505,6 +506,7 @@ public class Configuration implements CF {
   /**
    * Возвращает плоский список всех дочерних объектов по иерархии вниз
    */
+  @Override
   public List<MD> getPlainChildren() {
     return plainChildren.getOrCompute();
   }

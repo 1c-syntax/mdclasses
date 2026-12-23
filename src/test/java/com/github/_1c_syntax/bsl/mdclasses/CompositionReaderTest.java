@@ -418,7 +418,8 @@ class CompositionReaderTest {
     Files.writeString(root.resolve("Configuration.xml"), "<MetaDataObject><Configuration><ChildObjects><CommonTemplate>");
 
     // when / then
-    assertThatThrownBy(() -> CompositionReader.of(root).readComposition())
+    var reader = CompositionReader.of(root);
+    assertThatThrownBy(reader::readComposition)
       .isInstanceOf(RuntimeException.class);
   }
 
@@ -430,7 +431,8 @@ class CompositionReaderTest {
       "<mdclass:Configuration><commonModules>Module.ТестовыйМодуль");
 
     // when / then
-    assertThatThrownBy(() -> CompositionReader.of(root).readComposition())
+    var reader = CompositionReader.of(root);
+    assertThatThrownBy(reader::readComposition)
       .isInstanceOf(RuntimeException.class);
   }
 

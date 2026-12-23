@@ -110,10 +110,10 @@ class SolutionForceUpdateTest {
     for (var child : mergedAfter.getChildren()) {
       refsAfter.add(child.getMdoReference());
     }
-    assertThat(refsAfter).contains(CATALOG3_REF);
-    // встроенный <languages> остаётся в дочерних объектах: входит в состав,
-    // переиспользуется при force (идентичность сохранена)
-    assertThat(refsAfter).contains(LANGUAGE_REF);
+    assertThat(refsAfter).contains(CATALOG3_REF)
+      // встроенный <languages> остаётся в дочерних объектах: входит в состав,
+      // переиспользуется при force (идентичность сохранена)
+      .contains(LANGUAGE_REF);
     var expectedRefs = new HashSet<>(refsBefore);
     assertThat(refsAfter).containsExactlyInAnyOrderElementsOf(expectedRefs);
 

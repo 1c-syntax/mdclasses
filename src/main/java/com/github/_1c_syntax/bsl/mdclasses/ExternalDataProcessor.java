@@ -130,6 +130,7 @@ public class ExternalDataProcessor implements ExternalSource {
   /**
    * Возвращает все модули внешнего обработчика
    */
+  @Override
   public List<Module> getAllModules() {
     return allModules.getOrCompute();
   }
@@ -137,6 +138,7 @@ public class ExternalDataProcessor implements ExternalSource {
   /**
    * Возвращает список полей хранения (реквизиты и табличные части)
    */
+  @Override
   public List<MD> getStorageFields() {
     return storageFields.getOrCompute();
   }
@@ -144,6 +146,7 @@ public class ExternalDataProcessor implements ExternalSource {
   /**
    * Возвращает плоский список полей хранения, включая поля табличных частей
    */
+  @Override
   public List<MD> getPlainStorageFields() {
     return plainStorageFields.getOrCompute();
   }
@@ -158,6 +161,7 @@ public class ExternalDataProcessor implements ExternalSource {
   /**
    * Возвращает плоский список всех дочерних объектов по иерархии вниз
    */
+  @Override
   public List<MD> getPlainChildren() {
     return plainChildren.getOrCompute();
   }
@@ -226,7 +230,7 @@ public class ExternalDataProcessor implements ExternalSource {
       this::getSourceState,
       this::setSourceState,
       this::invalidateCaches,
-      (mdoPath, readSettings) -> {
+      (Path mdoPath, MDCReadSettings readSettings) -> {
         var fresh = MDOReader.readExternalSource(mdoPath, readSettings);
         // Контракт ридеров: при ошибке разбора (битый или исчезнувший файл
         // описания) исключение не бросается — возвращается разделяемый

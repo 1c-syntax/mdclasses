@@ -439,6 +439,7 @@ public class ConfigurationExtension implements CF {
   /**
    * Возвращает все модули расширения
    */
+  @Override
   public List<Module> getAllModules() {
     return allModules.getOrCompute();
   }
@@ -446,6 +447,7 @@ public class ConfigurationExtension implements CF {
   /**
    * Возвращает плоский список всех дочерних объектов по иерархии вниз
    */
+  @Override
   public List<MD> getPlainChildren() {
     return plainChildren.getOrCompute();
   }

@@ -245,7 +245,7 @@ public class MDClasses {
    */
   public List<MDClass> createExternalSources(Path sourcePath, MDCReadSettings readSettings) {
     return findFiles(sourcePath, SEARCH_EX_RES).parallelStream()
-      .map(mdoPath -> {
+      .map((Path mdoPath) -> {
         // базовое состояние фиксируется ДО разбора: файл, изменённый во время
         // разбора, получит устаревший маркер и будет перечитан update();
         // путь файла описания фиксируется в состоянии: перечитывание идёт

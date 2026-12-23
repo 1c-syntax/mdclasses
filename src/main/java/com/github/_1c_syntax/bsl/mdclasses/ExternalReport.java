@@ -161,6 +161,7 @@ public class ExternalReport implements ExternalSource {
   /**
    * Возвращает все модули внешнего отчёта
    */
+  @Override
   public List<Module> getAllModules() {
     return allModules.getOrCompute();
   }
@@ -168,6 +169,7 @@ public class ExternalReport implements ExternalSource {
   /**
    * Возвращает дочерние объекты, выступающие атрибутами для хранения данных (в том числе и ТЧ)
    */
+  @Override
   public List<MD> getStorageFields() {
     return storageFields.getOrCompute();
   }
@@ -176,6 +178,7 @@ public class ExternalReport implements ExternalSource {
    * Возвращает дочерние объекты, выступающие атрибутами для хранения данных
    * (в том числе и ТЧ и их атрибуты)
    */
+  @Override
   public List<MD> getPlainStorageFields() {
     return plainStorageFields.getOrCompute();
   }
@@ -190,6 +193,7 @@ public class ExternalReport implements ExternalSource {
   /**
    * Возвращает плоский список всех дочерних объектов по иерархии вниз
    */
+  @Override
   public List<MD> getPlainChildren() {
     return plainChildren.getOrCompute();
   }
@@ -263,7 +267,7 @@ public class ExternalReport implements ExternalSource {
       this::getSourceState,
       this::setSourceState,
       this::invalidateCaches,
-      (mdoPath, readSettings) -> {
+      (Path mdoPath, MDCReadSettings readSettings) -> {
         var fresh = MDOReader.readExternalSource(mdoPath, readSettings);
         // Контракт ридеров: при ошибке разбора (битый или исчезнувший файл
         // описания) исключение не бросается — возвращается разделяемый

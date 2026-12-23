@@ -22,6 +22,7 @@
 package com.github._1c_syntax.bsl.mdclasses;
 
 import com.github._1c_syntax.bsl.mdo.children.ObjectForm;
+import com.github._1c_syntax.bsl.mdo.storage.form.FormItem;
 import com.github._1c_syntax.bsl.reader.MDOReader;
 import com.github._1c_syntax.bsl.types.MDOType;
 import com.github._1c_syntax.bsl.types.MdoReference;
@@ -141,7 +142,7 @@ class ExternalDataProcessorUpdateTest {
       new UpdateReport.Change(processorRef(OLD_NAME), UpdateReport.Kind.RELOADED));
     var freshForm = findForm(processor, "Форма");
     assertThat(freshForm.getData().getAttributes())
-      .extracting(attribute -> attribute.getName())
+      .extracting(FormItem::getName)
       .containsExactly("Объект", "Реквизит1Изменён");
     // и: список форм — новый (данные скопированы из свежего чтения)
     assertThat(processor.getForms()).isNotSameAs(formsBefore);
@@ -171,7 +172,7 @@ class ExternalDataProcessorUpdateTest {
       new UpdateReport.Change(processorRef(OLD_NAME), UpdateReport.Kind.RELOADED));
     var freshForm = findForm(processor, "Форма");
     assertThat(freshForm.getData().getAttributes())
-      .extracting(attribute -> attribute.getName())
+      .extracting(FormItem::getName)
       .containsExactly("Объект", "Реквизит1Изменён");
     assertThat(processor.getForms()).isNotSameAs(formsBefore);
   }

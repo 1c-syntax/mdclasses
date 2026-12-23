@@ -99,18 +99,22 @@ class UpdateReportTest {
       List.of(new UpdateReport.Error(null, null, "ошибка"))
     );
 
+    var changes = report.getChanges();
+    var errors = report.getErrors();
     assertThatExceptionOfType(UnsupportedOperationException.class)
-      .isThrownBy(() -> report.getChanges().add(null));
+      .isThrownBy(() -> changes.add(null));
     assertThatExceptionOfType(UnsupportedOperationException.class)
-      .isThrownBy(() -> report.getChanges().remove(0));
+      .isThrownBy(() -> changes.remove(0));
+    var firstChange = changes.get(0);
     assertThatExceptionOfType(UnsupportedOperationException.class)
-      .isThrownBy(() -> report.getChanges().set(0, report.getChanges().get(0)));
+      .isThrownBy(() -> changes.set(0, firstChange));
 
     assertThatExceptionOfType(UnsupportedOperationException.class)
-      .isThrownBy(() -> report.getErrors().add(null));
+      .isThrownBy(() -> errors.add(null));
     assertThatExceptionOfType(UnsupportedOperationException.class)
-      .isThrownBy(() -> report.getErrors().remove(0));
+      .isThrownBy(() -> errors.remove(0));
+    var firstError = errors.get(0);
     assertThatExceptionOfType(UnsupportedOperationException.class)
-      .isThrownBy(() -> report.getErrors().set(0, report.getErrors().get(0)));
+      .isThrownBy(() -> errors.set(0, firstError));
   }
 }

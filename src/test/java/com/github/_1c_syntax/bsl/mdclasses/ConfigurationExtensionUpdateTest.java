@@ -102,8 +102,7 @@ class ConfigurationExtensionUpdateTest {
 
     // и: встроенный <languages> переиспользован — идентичность сохранена
     var languageAfter = ext.findChild(LANGUAGE_REF);
-    assertThat(languageAfter).isPresent();
-    assertThat(languageAfter.get()).isSameAs(oldLanguage);
+    assertThat(languageAfter).isPresent().containsSame(oldLanguage);
 
     var freshCatalog = findCatalog(ext);
     assertThat(freshCatalog).isNotSameAs(oldCatalog);
@@ -111,8 +110,7 @@ class ConfigurationExtensionUpdateTest {
 
     // и: findChild по старой ссылке возвращает новый экземпляр (кэши инвалидированы)
     var found = ext.findChild(oldCatalog.getMdoReference());
-    assertThat(found).isPresent();
-    assertThat(found.get()).isSameAs(freshCatalog);
+    assertThat(found).isPresent().containsSame(freshCatalog);
 
     // и: данные старого экземпляра не перезаписаны
     assertThat(oldCatalog.getSynonym().get("ru")).isEqualTo("Справочник3");
@@ -184,8 +182,7 @@ class ConfigurationExtensionUpdateTest {
       var after = childrenAfter.stream()
         .filter(child -> child.getMdoReference().equals(before.getMdoReference()))
         .findFirst();
-      assertThat(after).isPresent();
-      assertThat(after.get()).isSameAs(before);
+      assertThat(after).isPresent().containsSame(before);
     }
     // и: маркер файла конфигурации обновлён
     assertThat(ext.getSourceState().isCurrent(compositionFile)).isTrue();
@@ -242,8 +239,7 @@ class ConfigurationExtensionUpdateTest {
       var after = childrenAfter.stream()
         .filter(child -> child.getMdoReference().equals(before.getMdoReference()))
         .findFirst();
-      assertThat(after).isPresent();
-      assertThat(after.get()).isSameAs(before);
+      assertThat(after).isPresent().containsSame(before);
     }
   }
 

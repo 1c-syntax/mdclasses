@@ -86,8 +86,7 @@ class ConfigurationUpdateTest {
 
     // и: findChild по ссылке возвращает новый экземпляр (контракт ChildrenOwner)
     var found = configuration.findChild(oldCatalog.getMdoReference());
-    assertThat(found).isPresent();
-    assertThat(found.get()).isSameAs(freshCatalog);
+    assertThat(found).isPresent().containsSame(freshCatalog);
 
     // и: данные старого экземпляра не перезаписаны
     assertThat(oldCatalog.isHierarchical()).isFalse();
@@ -340,11 +339,14 @@ class ConfigurationUpdateTest {
 
     // then: типизированные списки и children после подмены неизменяемы — согласованность
     // с builder-путём (@Singular — unmodifiableList) и children (List.copyOf).
-    assertThatThrownBy(() -> configuration.getCatalogs().add(null))
+    var catalogs = configuration.getCatalogs();
+    assertThatThrownBy(() -> catalogs.add(null))
       .isInstanceOf(UnsupportedOperationException.class);
-    assertThatThrownBy(() -> configuration.getEnums().add(null))
+    var enums = configuration.getEnums();
+    assertThatThrownBy(() -> enums.add(null))
       .isInstanceOf(UnsupportedOperationException.class);
-    assertThatThrownBy(() -> configuration.getChildren().add(null))
+    var children = configuration.getChildren();
+    assertThatThrownBy(() -> children.add(null))
       .isInstanceOf(UnsupportedOperationException.class);
   }
 
@@ -375,8 +377,7 @@ class ConfigurationUpdateTest {
 
     // и: findChild по старой ссылке возвращает новый экземпляр; данные старого не перезаписаны
     var found = configuration.findChild(oldCatalog.getMdoReference());
-    assertThat(found).isPresent();
-    assertThat(found.get()).isSameAs(freshCatalog);
+    assertThat(found).isPresent().containsSame(freshCatalog);
     assertThat(oldCatalog.isHierarchical()).isFalse();
   }
 
