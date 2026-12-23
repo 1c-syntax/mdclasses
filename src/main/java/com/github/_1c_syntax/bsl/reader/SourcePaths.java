@@ -104,29 +104,33 @@ public class SourcePaths {
   }
 
   /**
-   * Корень дерева исходников по пути к файлу или каталогу. Для файла конфигурации
-   * EDT ({@code <root>/src/Configuration/Configuration.mdo}) корень отсчитывается
-   * на три уровня вверх (файл → каталог Configuration → каталог src → каталог
-   * проекта), иначе — родительский каталог пути; каталог — сам себе корень.
+   * Корень дерева исходников по пути к файлу или каталогу. Путь приводится к
+   * абсолютному нормализованному виду до обхода родителей: относительный путь
+   * и путь с избыточными сегментами («.» и «..») не дают ложного корня.
+   * Для файла конфигурации EDT ({@code <root>/src/Configuration/Configuration.mdo})
+   * корень отсчитывается на три уровня вверх (файл → каталог Configuration →
+   * каталог src → каталог проекта), иначе — родительский каталог пути;
+   * каталог — сам себе корень.
    *
    * @param path путь к файлу или каталогу
    * @return корень дерева исходников или {@code null}, если у пути нет родительского
-   *         каталога (односегментный относительный путь)
+   *         каталога (корень файловой системы)
    */
   @Nullable
   public static Path sourceRoot(Path path) {
-    if (!path.toFile().isFile()) {
-      return path;
+    var normalized = path.toAbsolutePath().normalize();
+    if (!normalized.toFile().isFile()) {
+      return normalized;
     }
-    if (EDT_CONFIGURATION_FILE.equals(path.getFileName().toString())) {
-      var configurationDir = path.getParent();
+    if (EDT_CONFIGURATION_FILE.equals(normalized.getFileName().toString())) {
+      var configurationDir = normalized.getParent();
       var srcDir = configurationDir != null ? configurationDir.getParent() : null;
       var projectRoot = srcDir != null ? srcDir.getParent() : null;
       if (projectRoot != null) {
         return projectRoot;
       }
     }
-    return path.getParent();
+    return normalized.getParent();
   }
 
   /**
