@@ -23,6 +23,7 @@ package com.github._1c_syntax.bsl.mdclasses;
 
 import com.github._1c_syntax.bsl.reader.MDOReader;
 import com.github._1c_syntax.bsl.reader.SourcePaths;
+import com.github._1c_syntax.bsl.reader.edt.EDTReader;
 import com.github._1c_syntax.bsl.types.ConfigurationSource;
 import com.github._1c_syntax.bsl.types.MDOType;
 import com.github._1c_syntax.bsl.types.MdoReference;
@@ -83,10 +84,11 @@ class CompositionReader {
   }
 
   /**
-   * Путь к файлу описания объекта по записи состава
+   * Путь к файлу описания объекта по записи состава: для EDT учитывается
+   * резервное хранение дескрипторов Interface/Style в каталоге unknown
    */
   Path objectFilePath(Entry entry) {
-    return SourcePaths.mdoPath(configurationSource, root, entry.type(), entry.name());
+    return EDTReader.effectiveDescriptorPath(configurationSource, root, entry.type(), entry.name());
   }
 
   /**
@@ -126,7 +128,7 @@ class CompositionReader {
     var index = new HashMap<Path, MdoReference>();
     for (var entry : readComposition()) {
       var reference = MdoReference.create(entry.type(), entry.name());
-      index.put(SourcePaths.mdoPath(configurationSource, root, entry.type(), entry.name()), reference);
+      index.put(EDTReader.effectiveDescriptorPath(configurationSource, root, entry.type(), entry.name()), reference);
       index.put(SourcePaths.objectFolderPath(configurationSource, root, entry.type(), entry.name()), reference);
     }
     return Map.copyOf(index);

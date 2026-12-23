@@ -431,4 +431,28 @@ public class EDTReader implements MDReader {
   private static Path unknownMdoPath(Path rootPath, MDOType type, String name) {
     return Paths.get(rootPath.toString(), "unknown", type.groupName(), name + ".xml");
   }
+
+  /**
+   * Путь к файлу описания объекта с учётом раскладки EDT: стандартный путь
+   * {@code <root>/src/<группа типа>/<Имя>/<Имя>.mdo}, если он существует,
+   * иначе для Interface/Style — резервный путь {@code <root>/unknown/<группа типа>/<Имя>.xml}
+   * (так EDT хранит дескрипторы этих объектов). Для прочих форматов исходников
+   * возвращается стандартный путь. Логика зеркалирует чтение объекта в {@link #read}.
+   *
+   * @param source формат исходников
+   * @param root   корень исходников контейнера
+   * @param type   тип объекта
+   * @param name   имя объекта
+   * @return путь к файлу описания объекта
+   */
+  public static Path effectiveDescriptorPath(ConfigurationSource source, Path root, MDOType type, String name) {
+    var path = SourcePaths.mdoPath(source, root, type, name);
+    if (path.toFile().exists()) {
+      return path;
+    }
+    if (source == ConfigurationSource.EDT && (type == MDOType.INTERFACE || type == MDOType.STYLE)) {
+      return unknownMdoPath(root, type, name);
+    }
+    return path;
+  }
 }
