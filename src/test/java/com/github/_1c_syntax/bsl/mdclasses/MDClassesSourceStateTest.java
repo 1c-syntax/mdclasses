@@ -24,8 +24,10 @@ package com.github._1c_syntax.bsl.mdclasses;
 import org.apache.commons.io.file.PathUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 
@@ -143,6 +145,29 @@ class MDClassesSourceStateTest {
     assertThat(state).isNotNull();
     assertThat(state.getRoot()).isEqualTo(reportFile.getParent().toAbsolutePath().normalize());
     assertThat(state.getMarkers().keySet()).contains(reportFile.toAbsolutePath().normalize());
+  }
+
+  @Test
+  void createExternalSourceWithBrokenNeighborConfigurationReturnsModelWithoutState(@TempDir Path tempDir) throws IOException {
+    // given: валидный внешний отчёт Конфигуратора и битый Configuration.xml
+    // соседнего формата в том же корне: обход дерева при фиксации состояния
+    // наталкивается на исключение парсера состава
+    var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC_FIXTURE, tempDir, "external-src");
+    var erfDir = srcDir.resolve("erf");
+    Files.writeString(erfDir.resolve("Configuration.xml"), "не xml вовсе <<<");
+    var reportFile = erfDir.resolve("ТестовыйВнешнийОтчет.xml");
+
+    // when
+    var result = MDClasses.createExternalSource(reportFile, MDCReadSettings.TRACK_CHANGES);
+
+    // then: успешно прочитанная модель возвращается, маркеры не фиксируются
+    assertThat(result).isInstanceOf(ExternalReport.class);
+    assertThat(sourceStateOf(result)).isNull();
+
+    // и: update() без состояния возвращает ошибку в отчёте
+    var report = ((ExternalReport) result).update();
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getChanges()).isEmpty();
   }
 
   @Test
@@ -353,7 +378,7 @@ class MDClassesSourceStateTest {
     assertThat(updateReport.getErrors().get(0).message()).contains("не читался с диска");
   }
 
-  private static SourceState sourceStateOf(MDClass result) {
+  private static @Nullable SourceState sourceStateOf(MDClass result) {
     if (result instanceof ExternalReport report) {
       return report.sourceState;
     }

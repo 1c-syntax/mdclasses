@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -348,6 +349,29 @@ class ConfigurationForceUpdateTest {
     var root = tempDir.resolve("cf");
     PathUtils.copyDirectory(DESIGNER_CF_FIXTURE, root);
     return root;
+  }
+
+  @Test
+  void forceUpdateOnEmptyTreeReportsMissingConfigurationFile(@TempDir Path tempDir) throws IOException {
+    // given: конфигурация прочитана, затем дерево исходников опустело
+    var root = copyDesignerFixture(tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    try (var paths = Files.walk(root)) {
+      for (var path : paths.sorted(Comparator.reverseOrder()).filter(p -> !p.equals(root)).toList()) {
+        Files.delete(path);
+      }
+    }
+
+    // when: forceUpdate при пустом дереве — захват возвращает пустой набор
+    // файлов, обновление без проверки раньше завершилось бы no-work-выходом
+    // с пустым отчётом (маскировка отсутствия файла конфигурации)
+    var report = configuration.forceUpdate();
+
+    // then: ошибка об отсутствующем файле конфигурации
+    assertThat(report.hasErrors()).isTrue();
+    assertThat(report.getErrors()).singleElement().satisfies(error ->
+      assertThat(error.message()).contains("Файл конфигурации отсутствует"));
+    assertThat(report.getChanges()).isEmpty();
   }
 
   private static Path copyExtensionFixture(Path tempDir) throws IOException {

@@ -133,9 +133,10 @@ class UpdateEngineDetectTest {
     // when
     var result = UpdateEngine.detect(List.of(unknown), state);
 
-    // then: полное перечитывание дерева исходников
+    // then: полное перечитывание дерева исходников; путь сохранён в changed —
+    // владелец резолвится по свежему маппингу в фазе подготовки
     assertThat(result.rescanRequired()).isTrue();
-    assertThat(result.changedFiles()).doesNotContain(unknown);
+    assertThat(result.changedFiles()).contains(unknown);
     assertThat(result.compositionChanged()).isFalse();
     assertThat(result.errors()).isEmpty();
   }

@@ -46,6 +46,14 @@ public class UpdateReport {
 
   List<Change> changes;
   List<Error> errors;
+  /**
+   * Объединённое представление заменено целиком (обновление {@link Solution}):
+   * изменения компонент могли изменить эффективную модель без изменения ссылок
+   * (слияние расширений, provenance) — потребителю недостаточно перечитывать
+   * объекты из {@code changes}, кэши всего объединённого представления
+   * подлежат полной инвалидации
+   */
+  boolean mergedViewReplaced;
 
   /**
    * @return {@code true}, если отчёт полностью пуст: без изменений и без ошибок
@@ -73,6 +81,19 @@ public class UpdateReport {
 
   public static UpdateReport empty() {
     return of(List.of(), List.of());
+  }
+
+  /**
+   * Отчёт с признаком полной замены объединённого представления: изменения
+   * компонент решения могли изменить эффективную модель без изменения ссылок —
+   * потребитель инвалидирует кэши всех объектов объединённого представления
+   */
+  public static UpdateReport ofMergedViewReplaced(List<Change> changes, List<Error> errors) {
+    return UpdateReport.builder()
+      .changes(List.copyOf(changes))
+      .errors(List.copyOf(errors))
+      .mergedViewReplaced(true)
+      .build();
   }
 
   /**

@@ -29,6 +29,7 @@ import com.github._1c_syntax.bsl.types.MdoReference;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -92,8 +93,11 @@ public class MDClasses {
    * @return Конфигурация или расширение
    */
   public MDClass createConfiguration(Path path, MDCReadSettings readSettings) {
+    // базовое состояние фиксируется ДО разбора: файл, изменённый во время разбора,
+    // получит устаревший маркер и будет перечитан следующим update()
+    var baseline = captureSourceStateBaseline(path, readSettings);
     var result = MDOReader.readConfiguration(path, readSettings);
-    captureSourceState(path, result, readSettings);
+    attachSourceState(result, baseline);
     return result;
   }
 
@@ -115,8 +119,16 @@ public class MDClasses {
    * @return Конфигурация или расширение
    */
   public MDClass createExternalSource(Path mdoPath, MDCReadSettings readSettings) {
+    // базовое состояние фиксируется ДО разбора: файл, изменённый во время разбора,
+    // получит устаревший маркер и будет перечитан следующим update();
+    // путь файла описания фиксируется в состоянии: перечитывание идёт именно
+    // по нему, выбор соседнего описания недопустим
+    var baseline = captureSourceStateBaseline(mdoPath, readSettings);
+    if (baseline != null) {
+      baseline = baseline.withDescriptorPath(mdoPath.toAbsolutePath().normalize());
+    }
     var result = MDOReader.readExternalSource(mdoPath, readSettings);
-    captureSourceState(mdoPath, result, readSettings);
+    attachSourceState(result, baseline);
     return result;
   }
 
@@ -154,6 +166,10 @@ public class MDClasses {
    * @return Результат чтения решения
    */
   public Solution createSolution(Path sourcePath, MDCReadSettings readSettings) {
+    // базовое состояние решения фиксируется ДО разбора контейнеров: файлы,
+    // изменённые во время разбора и слияния, получат устаревшие маркеры
+    // и будут перечитаны следующим update()
+    var baseline = captureSolutionSourceStateBaseline(sourcePath, readSettings);
     var mdcs = createConfigurations(sourcePath, readSettings);
 
     if (!mdcs.isEmpty()) {
@@ -161,12 +177,12 @@ public class MDClasses {
         var mdc = mdcs.getFirst();
         if (mdc instanceof Configuration cf) {
           var solution = buildSolution(cf, Collections.emptyList());
-          captureSolutionSourceState(solution, sourcePath, readSettings);
+          attachSourceStateToSolution(solution, baseline);
           return solution;
         }
         if (mdc instanceof ConfigurationExtension ext) {
           var solution = buildSolution(Configuration.EMPTY, List.of(ext));
-          captureSolutionSourceState(solution, sourcePath, readSettings);
+          attachSourceStateToSolution(solution, baseline);
           return solution;
         }
 
@@ -189,7 +205,7 @@ public class MDClasses {
       // что-то странное прочли
       if (!base.isEmpty() || !extensions.isEmpty()) {
         var solution = buildSolution(base, extensions);
-        captureSolutionSourceState(solution, sourcePath, readSettings);
+        attachSourceStateToSolution(solution, baseline);
         return solution;
       }
     }
@@ -230,8 +246,16 @@ public class MDClasses {
   public List<MDClass> createExternalSources(Path sourcePath, MDCReadSettings readSettings) {
     return findFiles(sourcePath, SEARCH_EX_RES).parallelStream()
       .map(mdoPath -> {
+        // базовое состояние фиксируется ДО разбора: файл, изменённый во время
+        // разбора, получит устаревший маркер и будет перечитан update();
+        // путь файла описания фиксируется в состоянии: перечитывание идёт
+        // именно по нему, выбор соседнего описания недопустим
+        var baseline = captureSourceStateBaseline(mdoPath, readSettings);
+        if (baseline != null) {
+          baseline = baseline.withDescriptorPath(mdoPath.toAbsolutePath().normalize());
+        }
         var result = MDOReader.readExternalSource(mdoPath, readSettings);
-        captureSourceState(mdoPath, result, readSettings);
+        attachSourceState(result, baseline);
         return result;
       })
       .toList();
@@ -261,33 +285,53 @@ public class MDClasses {
   }
 
   /**
-   * Фиксирует в контейнере состояние дерева исходников при чтении (маркеры
-   * файлов mtime+size): {@code update()} сверяет с ними свежий обход и находит
-   * изменённые файлы. Фиксация выполняется только при включённой опции
+   * Фиксирует базовое состояние дерева исходников ДО разбора контейнера
+   * (маркеры файлов mtime+size): {@code update()} сверяет с ними свежий обход
+   * и находит изменённые файлы. Базовое состояние снимается до разбора: файл,
+   * изменённый во время разбора, получает устаревший маркер и будет перечитан
+   * следующим {@code update()} — консервативно, не более одного лишнего
+   * перечитывания. Фиксация выполняется только при включённой опции
    * {@link MDCReadSettings#trackChanges()} — иначе режим простого сканирования
-   * без кеша изменений. Пустышки (EMPTY) пропускаются — они разделяемые, изменение
-   * запрещено; ошибка обхода логируется и чтение контейнера не ломает.
+   * без кеша изменений. Исключение обхода или разбора состава (битый соседний
+   * файл) не ломает чтение: базовое состояние не фиксируется, контейнер
+   * возвращается как прочитанный.
+   *
+   * @param path         путь к корню исходников или к файлу описания внешнего источника
+   * @param readSettings настройки чтения
+   * @return зафиксированное состояние или {@code null} — трекинг выключен,
+   *         корень не выводится либо обход не удался
    */
-  private void captureSourceState(Path path, MDClass result, MDCReadSettings readSettings) {
+  private @Nullable SourceState captureSourceStateBaseline(Path path, MDCReadSettings readSettings) {
     if (path == null || !readSettings.trackChanges()) {
-      return;
-    }
-    // Пустышки (EMPTY) пропускаем — не изменяем
-    if (result == Configuration.EMPTY || result == ExternalReport.EMPTY) {
-      return;
+      return null;
     }
     // корень выводится так же, как у ридера: маркеры покрывают тот же набор файлов
     var root = SourcePaths.sourceRoot(path);
     if (root == null) {
-      return;
+      return null;
     }
-    SourceState state;
     try {
-      state = SourceState.capture(root, readSettings);
-    } catch (UncheckedIOException e) {
-      // битый файл / ошибка ввода-вывода не должны ломать чтение контейнера:
-      // контейнер возвращается как прочитанный, маркеры просто не фиксируются
+      return SourceState.capture(root, readSettings);
+    } catch (RuntimeException e) {
+      // битый файл / ошибка ввода-вывода / исключение парсера состава не должны
+      // ломать чтение контейнера: контейнер возвращается как прочитанный,
+      // маркеры просто не фиксируются
       LOGGER.warn("Не удалось зафиксировать метаданные чтения исходников: {}", root, e);
+      return null;
+    }
+  }
+
+  /**
+   * Прикрепляет зафиксированное базовое состояние к прочитанному контейнеру.
+   * Пустышки (EMPTY) пропускаются — они разделяемые, изменение запрещено;
+   * {@code null} базовое состояние (трекинг выключен или обход не удался)
+   * прикреплять нечему.
+   *
+   * @param result прочитанный контейнер
+   * @param state  базовое состояние или {@code null}
+   */
+  private void attachSourceState(MDClass result, @Nullable SourceState state) {
+    if (state == null || result == Configuration.EMPTY || result == ExternalReport.EMPTY) {
       return;
     }
     if (result instanceof Configuration configuration) {
@@ -302,33 +346,66 @@ public class MDClasses {
   }
 
   /**
-   * Фиксирует состояние дерева исходников всего решения при чтении (маркеры
-   * файлов mtime+size): {@code update()} сверяет с ними свежий обход и находит
-   * изменённые файлы. Фиксация выполняется только при включённой опции
-   * {@link MDCReadSettings#trackChanges()} — иначе режим простого сканирования
-   * без кеша изменений. Пустышку (EMPTY) пропускаем — изменение запрещено;
-   * ошибка обхода логируется и чтение решения не ломает.
+   * Фиксирует базовое состояние дерева исходников всего решения ДО разбора
+   * контейнеров (маркеры файлов mtime+size): {@code update()} сверяет с ними
+   * свежий обход и находит изменённые файлы. Фиксация выполняется только при
+   * включённой опции {@link MDCReadSettings#trackChanges()} — иначе режим
+   * простого сканирования без кеша изменений. Исключение обхода не ломает
+   * чтение: базовое состояние не фиксируется, решение возвращается как прочитанное.
+   *
+   * @param sourcePath   каталог исходников решения
+   * @param readSettings настройки чтения проекта
+   * @return зафиксированное состояние или {@code null} — трекинг выключен
+   *         либо обход не удался
    */
-  private void captureSolutionSourceState(Solution solution, Path sourcePath, MDCReadSettings readSettings) {
-    if (solution == Solution.EMPTY || !readSettings.trackChanges()) {
-      return;
+  private @Nullable SourceState captureSolutionSourceStateBaseline(Path sourcePath, MDCReadSettings readSettings) {
+    if (!readSettings.trackChanges()) {
+      return null;
     }
-    SourceState state;
     try {
-      state = SourceState.capture(sourcePath, readSettings);
-    } catch (UncheckedIOException e) {
+      return SourceState.capture(sourcePath, readSettings);
+    } catch (RuntimeException e) {
       // ошибка обхода / ввода-вывода не должна ломать чтение решения:
       // решение возвращается как прочитанное, маркеры просто не фиксируются
       LOGGER.warn("Не удалось зафиксировать метаданные чтения исходников решения: {}", sourcePath, e);
+      return null;
+    }
+  }
+
+  /**
+   * Прикрепляет базовое состояние к прочитанному решению. Пустышку (EMPTY)
+   * пропускаем — изменение запрещено; {@code null} базовое состояние
+   * прикреплять нечему.
+   *
+   * @param solution прочитанное решение
+   * @param state    базовое состояние или {@code null}
+   */
+  private void attachSourceStateToSolution(Solution solution, @Nullable SourceState state) {
+    if (state == null || solution == Solution.EMPTY) {
       return;
     }
     solution.setSourceState(state);
   }
 
   List<Path> findFiles(Path sourcePath, Pattern pattern) {
+    return findFilesTracked(sourcePath, pattern).files();
+  }
+
+  /**
+   * Обход дерева исходников с отслеживанием полноты: каталоги с отказом доступа
+   * пропускаются, но факт пропуска попадает в результат. Потребитель частичного
+   * результата (например, {@link Solution#update()}) не считает контейнеры с
+   * непроверенным членством исчезнувшими — членство не подтверждено, а не удалено
+   *
+   * @param sourcePath каталог исходных файлов
+   * @param pattern    шаблон имени файла
+   * @return найденные файлы и признак полноты обхода
+   */
+  FindFilesResult findFilesTracked(Path sourcePath, Pattern pattern) {
     var excludeFolders = mdoTypeGroupNames();
     excludeFolders.add("Ext");
     List<Path> listPath = new ArrayList<>();
+    var complete = new boolean[]{true};
 
     try {
       Files.walkFileTree(sourcePath, new SimpleFileVisitor<>() {
@@ -336,6 +413,7 @@ public class MDClasses {
         public FileVisitResult visitFileFailed(Path file, IOException exc) {
           if (exc instanceof AccessDeniedException) {
             LOGGER.warn("Skipping directory (access denied): {}", file);
+            complete[0] = false;
             return FileVisitResult.CONTINUE;
           }
           throw new UncheckedIOException(exc);
@@ -348,9 +426,21 @@ public class MDClasses {
       });
     } catch (IOException e) {
       LOGGER.error("Error reading files", e);
+      complete[0] = false;
     }
 
-    return listPath;
+    return new FindFilesResult(List.copyOf(listPath), complete[0]);
+  }
+
+  /**
+   * Результат обхода дерева исходников: найденные файлы и признак полноты.
+   * Частичный обход (отказ доступа к каталогу, ошибка чтения) — список файлов
+   * неполон: членство объекта в составе не подтверждено и не опровергнуто
+   *
+   * @param files    найденные файлы
+   * @param complete обход выполнен полностью (без пропущенных каталогов)
+   */
+  record FindFilesResult(List<Path> files, boolean complete) {
   }
 
   private static FileVisitResult handleFile(Path path, BasicFileAttributes attrs,

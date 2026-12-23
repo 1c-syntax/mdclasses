@@ -605,6 +605,10 @@ public class ConfigurationExtension implements CF {
     this.auxiliaryDefaultDataHistoryVersionDataForm = fresh.auxiliaryDefaultDataHistoryVersionDataForm;
     this.auxiliaryDefaultDataHistoryVersionDifferencesForm = fresh.auxiliaryDefaultDataHistoryVersionDifferencesForm;
     this.auxiliaryDefaultCollaborationSystemUsersChoiceForm = fresh.auxiliaryDefaultCollaborationSystemUsersChoiceForm;
+    // список модулей контейнера: refreshed-чтение перечитывает модули с диска,
+    // старый список иначе переживает обновление (invalidateCaches перестраивает
+    // lookup-кэши из устаревшего списка)
+    this.modules = fresh.modules;
   }
 
   @SuppressWarnings("unchecked")

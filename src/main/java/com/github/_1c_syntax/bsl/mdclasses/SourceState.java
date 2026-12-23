@@ -25,6 +25,7 @@ import com.github._1c_syntax.bsl.reader.MDOReader;
 import com.github._1c_syntax.bsl.types.ConfigurationSource;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import lombok.Value;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -56,6 +57,14 @@ class SourceState {
    * (после удаления файла детект откатился бы на другой формат)
    */
   ConfigurationSource configurationSource;
+  /**
+   * Путь файла описания внешнего источника, использованный при начальном чтении;
+   * {@code null} — контейнер модели (путь не требуется). Перечитывание внешнего
+   * источника идёт именно по этому пути: исчезновение файла — ошибка, выбор
+   * соседнего описания того же типа недопустим (перепривязка чужих данных)
+   */
+  @Nullable
+  Path descriptorPath;
 
   /**
    * Фиксирует состояние дерева исходников на момент чтения: обход всех файлов,
@@ -87,12 +96,13 @@ class SourceState {
       throw new UncheckedIOException("Не удалось прочитать дерево исходников: " + normalizedRoot, e);
     }
     return new SourceState(normalizedRoot, Map.copyOf(markers), Map.copyOf(owners),
-      readSettings, configurationSource);
+      readSettings, configurationSource, null);
   }
 
   /**
    * Маркер, зафиксированный при чтении, для указанного файла; null — файл неизвестен
    */
+  @Nullable
   FileMarker markerOf(Path file) {
     return markers.get(file.toAbsolutePath().normalize());
   }
@@ -140,7 +150,26 @@ class SourceState {
         newMarkers.remove(normalized);
       }
     }
-    return new SourceState(root, Map.copyOf(newMarkers), fileOwners, readSettings, configurationSource);
+    return withMarkers(newMarkers);
+  }
+
+  /**
+   * Новое состояние с заданной картой маркеров (остальные поля сохраняются).
+   * Используется движком обновления: свежий маркер публикуется только для
+   * применённых данных, подвешенные файлы сохраняют прежний маркер
+   */
+  SourceState withMarkers(Map<Path, FileMarker> newMarkers) {
+    return new SourceState(root, Map.copyOf(newMarkers), fileOwners, readSettings,
+      configurationSource, descriptorPath);
+  }
+
+  /**
+   * Новое состояние с зафиксированным путём файла описания внешнего источника
+   * (остальные поля сохраняются)
+   */
+  SourceState withDescriptorPath(@Nullable Path newDescriptorPath) {
+    return new SourceState(root, markers, fileOwners, readSettings,
+      configurationSource, newDescriptorPath);
   }
 
   /**

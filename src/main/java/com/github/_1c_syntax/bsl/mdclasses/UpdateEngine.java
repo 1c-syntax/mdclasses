@@ -29,12 +29,15 @@ import com.github._1c_syntax.bsl.types.MDOType;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import com.github._1c_syntax.bsl.types.ScriptVariant;
 import lombok.experimental.UtilityClass;
-import org.apache.commons.io.FilenameUtils;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -57,6 +60,7 @@ import java.util.function.Supplier;
  * исключает его из изменений; критическая ошибка подготовки прерывает
  * обновление, модель остаётся нетронутой.
  */
+@Slf4j
 @UtilityClass
 class UpdateEngine {
 
@@ -64,12 +68,15 @@ class UpdateEngine {
    * Фаза detect.
    * <p>
    * {@code changedFiles == null} (вход {@code update()}): сверка маркеров всех
-   * файлов из SourceState; изменённый файл конфигурации помечает {@code compositionChanged}.
+   * файлов из SourceState + обход дерева исходников: добавленные после снимка
+   * файлы маркеров не имеют и в сверке не участвуют — обход дерева обнаруживает
+   * их; изменённый файл конфигурации помечает {@code compositionChanged}.
    * <p>
    * {@code changedFiles != null} (вход {@code update(paths)}): список доверяется
    * вызывающей стороне, маркеры не сверяются; крайние случаи:
    * путь вне корня → ошибка (объект не затрагивается); путь не в маппинге и не
-   * файл конфигурации → {@code rescanRequired} (полное перечитывание дерева).
+   * файл конфигурации → {@code rescanRequired} и сохранение пути в {@code changed}
+   * (владелец резолвится по свежему составу в фазе подготовки).
    * <p>
    * Путь файла конфигурации вычисляется по формату из SourceState (зафиксирован
    * при чтении), а не детектируется заново по наличию файлов на диске.
@@ -86,6 +93,28 @@ class UpdateEngine {
         if (!state.isCurrent(file)) {
           changed.add(file);
         }
+      }
+      // обход дерева: добавленные файлы (нет ни одного маркера) — кандидаты
+      // на обновление; владелец резолвится по свежему составу в фазе подготовки.
+      // Недоступные каталоги пропускаются — согласие с поведением SourceState.capture
+      try {
+        Files.walkFileTree(state.getRoot(), new SimpleFileVisitor<>() {
+          @Override
+          public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+            if (!state.getMarkers().containsKey(file)) {
+              changed.add(file);
+            }
+            return FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public FileVisitResult visitFileFailed(Path file, IOException exc) {
+            return FileVisitResult.CONTINUE;
+          }
+        });
+      } catch (IOException e) {
+        // обход не удался: консервативно опираемся на захваченные маркеры
+        LOGGER.warn("Не удалось обойти дерево исходников при детекте: {}", state.getRoot(), e);
       }
       compositionChanged = changed.contains(compositionFile);
       // исчезнувшие с диска файлы: isCurrent == false → попадают в changed;
@@ -105,7 +134,11 @@ class UpdateEngine {
         } else if (state.ownerOf(normalized).isPresent()) {
           changed.add(normalized);
         } else {
-          rescanRequired = true; // неизвестный путь — полное перечитывание
+          // неизвестный путь (например, новый модуль, не захваченный при чтении):
+          // путь сохраняется в changed — владелец резолвится по свежему составу
+          // в фазе подготовки; файлы вне состава остаются игнорируемыми
+          changed.add(normalized);
+          rescanRequired = true;
         }
       }
     }
@@ -120,11 +153,15 @@ class UpdateEngine {
    * (битый XML или объект не найден — {@code MDOReader.read} возвращает
    * {@code null}) не прерывает цикл и не бросается наружу: объект исключается
    * из результата (в изменениях останется со старым экземпляром), а в список
-   * ошибок добавляется {@link UpdateReport.Error}.
+   * ошибок добавляется {@link UpdateReport.Error}. Полные имена с ошибками
+   * возвращаются в {@code failedNames}: их файлы сохраняют прежние маркеры
+   * (подвешенное состояние) — данные не применены, публикация свежего маркера
+   * поглотила бы изменение
    */
   ReloadResult reload(Path root, Set<String> fullNames, MDCReadSettings settings) {
     var reloaded = new HashMap<String, Object>();
     var errors = new ArrayList<UpdateReport.Error>();
+    var failedNames = new LinkedHashSet<String>();
     for (var fullName : fullNames) {
       var obj = MDOReader.read(root, fullName, settings);
       if (obj instanceof MD md) {
@@ -132,27 +169,32 @@ class UpdateEngine {
       } else {
         errors.add(new UpdateReport.Error(null, refOf(fullName),
           "Не удалось перечитать объект: " + fullName));
+        failedNames.add(fullName);
       }
     }
-    return new ReloadResult(reloaded, errors);
+    return new ReloadResult(reloaded, errors, failedNames);
   }
 
   /**
    * Фаза delta: порядок берётся из свежего чтения, идентичность сохраняется.
    * <p>
-   * Обход свежего порядка: перечитанный объект → {@code RELOADED} (новый экземпляр
-   * на своей позиции, старый становится недостижимым, но НЕ считается удалённым);
-   * неизменённый → переиспользование существующего экземпляра (идентичность
-   * сохраняется); новый → чтение через {@code MDOReader.read} ({@code CREATED},
-   * ошибка → объект пропускается и добавляется Error); старые экземпляры,
-   * отсутствующие в свежем порядке → {@code DELETED}. Переименование представлено
-   * парой {@code DELETED}(старая ссылка) + {@code CREATED}(новая ссылка) без
-   * перепривязки зависимых объектов. Фаза не мутирует модель: подмена экземпляров
-   * в контейнере относится к фазе применения.
+   * Обход свежего порядка: перечитанный объект → {@code RELOADED}, если объект
+   * есть в старом составе (новый экземпляр на своей позиции, старый становится
+   * недостижимым, но НЕ считается удалённым), либо {@code CREATED}, если файл
+   * объекта новый (обнаружен обходом дерева — данные перечитаны в фазе
+   * подготовки); неизменённый → переиспользование существующего экземпляра
+   * (идентичность сохраняется); новый без перечитывания → чтение через
+   * {@code MDOReader.read} ({@code CREATED}, ошибка → объект пропускается
+   * и добавляется Error); старые экземпляры, отсутствующие в свежем порядке
+   * → {@code DELETED}. Переименование представлено парой {@code DELETED}(старая
+   * ссылка) + {@code CREATED}(новая ссылка) без перепривязки зависимых объектов.
+   * Фаза не мутирует модель: подмена экземпляров в контейнере относится
+   * к фазе применения.
    */
   DeltaResult delta(MDClass container, List<String> freshOrder,
                     Map<String, Object> reloaded, Path root, MDCReadSettings settings) {
     var errors = new ArrayList<UpdateReport.Error>();
+    var failedNames = new LinkedHashSet<String>();
     var oldChildren = new HashMap<String, MD>();
     for (var child : container.getChildren()) {
       oldChildren.put(child.getMdoReference().getMdoRef(ScriptVariant.ENGLISH), child);
@@ -161,14 +203,17 @@ class UpdateEngine {
     var deltaChanges = new ArrayList<UpdateReport.Change>();
     for (var fullName : freshOrder) {
       var reloadedObj = reloaded.get(fullName);
+      var old = oldChildren.get(fullName);
       if (reloadedObj != null) {
         var md = (MD) reloadedObj;
         freshObjects.put(fullName, md);
+        // вид изменения — по наличию объекта в старом составе: перечитанный
+        // файл нового объекта (обнаружен обходом дерева) — CREATED, а не RELOADED
         deltaChanges.add(new UpdateReport.Change(
-          md.getMdoReference(), UpdateReport.Kind.RELOADED));
+          md.getMdoReference(),
+          old != null ? UpdateReport.Kind.RELOADED : UpdateReport.Kind.CREATED));
         continue;
       }
-      var old = oldChildren.get(fullName);
       if (old != null) {
         freshObjects.put(fullName, old); // идентичность неизменённых сохраняется
         continue;
@@ -182,6 +227,7 @@ class UpdateEngine {
       } else {
         errors.add(new UpdateReport.Error(null, refOf(fullName),
           "Не удалось прочитать новый объект: " + fullName));
+        failedNames.add(fullName);
       }
     }
     // удалённые: старые экземпляры, отсутствующие в свежем порядке
@@ -191,7 +237,7 @@ class UpdateEngine {
           entry.getValue().getMdoReference(), UpdateReport.Kind.DELETED));
       }
     }
-    return new DeltaResult(freshObjects, deltaChanges, errors);
+    return new DeltaResult(freshObjects, deltaChanges, errors, failedNames);
   }
 
   /**
@@ -246,6 +292,10 @@ class UpdateEngine {
    * Принудительное обновление контейнера конфигурации/расширения в обход детекта
    * по маркерам: всё дерево исходников считается изменённым. Общее тело для
    * {@code Configuration.forceUpdate()} и {@code ConfigurationExtension.forceUpdate()}.
+   * <p>
+   * Наличие файла конфигурации проверяется ДО делегирования обновлению: при
+   * пустом дереве исходников обновлению нечего делать и оно завершилось бы
+   * no-work-выходом с пустым отчётом, скрыв отсутствующий файл конфигурации
    *
    * @param state        зафиксированные метаданные чтения контейнера; {@code null} —
    *                     ошибка в отчёте без мутаций
@@ -260,6 +310,13 @@ class UpdateEngine {
   ) {
     if (state == null) {
       return noSourceState(containerRef);
+    }
+    var compositionFile = SourcePaths.configurationFilePath(
+      state.getConfigurationSource(), state.getRoot());
+    if (!Files.isRegularFile(compositionFile)) {
+      return UpdateReport.of(List.of(), List.of(new UpdateReport.Error(
+        compositionFile, null,
+        "Файл конфигурации отсутствует: " + compositionFile)));
     }
     var allFiles = SourceState.capture(state.getRoot(), state.getReadSettings()).getMarkers().keySet();
     return updater.apply(allFiles);
@@ -280,11 +337,13 @@ class UpdateEngine {
    * доверяется вызывающей стороне — любой путь под корнем влечёт перечитывание,
    * путь вне корня даёт ошибку в отчёте.
    * <p>
-   * Перечитывание: путь к файлу описания восстанавливается по корню
-   * ({@link #findMdoPath}), чтение идёт в новый объект — контейнер не
-   * мутируется. Неудача чтения даёт ошибку в отчёте, контейнер остаётся
-   * нетронутым. При успехе: данные копируются в контейнер, кэши инвалидируются,
-   * маркеры заменяются свежим обходом дерева.
+   * Перечитывание: путь к файлу описания берётся из SourceState — это путь,
+   * использованный при начальном чтении контейнера: перечитывание идёт именно
+   * по нему, выбор соседнего файла описания недопустим (перепривязка чужих
+   * данных). Исчезновение файла описания — ошибка в отчёте, контейнер
+   * остаётся нетронутым. Чтение идёт в новый объект — контейнер не
+   * мутируется. При успехе: данные копируются в контейнер, кэши
+   * инвалидируются, маркеры заменяются свежим обходом дерева.
    *
    * @param container         контейнер внешнего источника (обновляется на месте, идентичность сохраняется)
    * @param changedFiles      явный список изменённых файлов; {@code null} — детект по маркерам
@@ -336,12 +395,19 @@ class UpdateEngine {
       freshState = SourceState.capture(root, state.getReadSettings());
     }
 
-    // ФАЗА ПОДГОТОВКИ (модель не меняется): файл описания + полное перечитывание
-    var mdoPath = findMdoPath(root, container);
+    // ФАЗА ПОДГОТОВКИ (модель не меняется): перечитывание именно того файла
+    // описания, что использовался при начальном чтении. Выбор соседа недопустим:
+    // данные чужого источника не должны перепривязываться к этому экземпляру
+    var mdoPath = state.getDescriptorPath();
     if (mdoPath == null) {
       errors.add(new UpdateReport.Error(null, container.getMdoReference(),
-        "Файл описания внешнего источника не найден в корне: " + root));
+        "Путь файла описания внешнего источника не зафиксирован: " + root));
       return UpdateReport.of(List.of(), List.copyOf(errors));
+    }
+    if (!Files.isRegularFile(mdoPath)) {
+      errors.add(new UpdateReport.Error(mdoPath, container.getMdoReference(),
+        "Файл описания внешнего источника отсутствует: " + mdoPath));
+      return UpdateReport.of(List.of(), List.copyOf(errors)); // контейнер нетронут
     }
     ExternalSource fresh;
     try {
@@ -359,62 +425,12 @@ class UpdateEngine {
     // источник ошибок происходит ДО мутаций, поэлементное копирование не падает
     copier.accept(container, fresh);
     cacheInvalidator.run();
-    stateSetter.accept(freshState);
+    // путь файла описания сохраняется в свежем состоянии: следующее обновление
+    // перечитывает тот же файл описания
+    stateSetter.accept(freshState.withDescriptorPath(mdoPath));
     return UpdateReport.of(
       List.of(new UpdateReport.Change(fresh.getMdoReference(), UpdateReport.Kind.RELOADED)),
       List.copyOf(errors));
-  }
-
-  /**
-   * Восстановление пути к файлу описания внешнего источника.
-   * <p>
-   * Корень контейнера внешнего источника — родительский каталог файла описания
-   * (фиксируется при чтении контейнера: {@code MDClasses.captureSourceState}):
-   * Конфигуратор —
-   * {@code <root>/<Имя>.xml} (дерево объекта — подкаталог {@code <root>/<Имя>}),
-   * EDT — {@code <root>/<Имя>.mdo} (дерево объекта — подкаталоги внутри root).
-   * В обоих раскладах файл описания лежит ПРЯМО в корне и является единственным
-   * файлом {@code .xml}/{@code .mdo} непосредственно в нём.
-   * Если таких файлов несколько: приоритет у файла с именем контейнера,
-   * затем — у расширения, соответствующего формату исходников контейнера.
-   *
-   * @param root      корень дерева исходников контейнера
-   * @param container контейнер внешнего источника
-   * @return путь к файлу описания или {@code null} — не найден
-   */
-  @Nullable
-  private static Path findMdoPath(Path root, ExternalSource container) {
-    var candidates = new ArrayList<Path>();
-    try (var files = Files.list(root)) {
-      files.filter(Files::isRegularFile)
-        .filter(file -> {
-          var extension = FilenameUtils.getExtension(file.getFileName().toString());
-          return "xml".equals(extension) || "mdo".equals(extension);
-        })
-        .sorted()
-        .forEach(candidates::add);
-    } catch (IOException e) {
-      return null;
-    }
-    if (candidates.size() == 1) {
-      return candidates.getFirst();
-    }
-    if (candidates.isEmpty()) {
-      return null;
-    }
-    return candidates.stream()
-      .filter(file -> container.getName()
-        .equals(FilenameUtils.getBaseName(file.getFileName().toString())))
-      .findFirst()
-      .orElseGet(() -> {
-        var expectedExtension =
-          container.getConfigurationSource() == ConfigurationSource.EDT ? "mdo" : "xml";
-        return candidates.stream()
-          .filter(file -> expectedExtension
-            .equals(FilenameUtils.getExtension(file.getFileName().toString())))
-          .findFirst()
-          .orElse(null);
-      });
   }
 
   /**
@@ -426,11 +442,16 @@ class UpdateEngine {
    * мутаций (модель нетронута): без файла состав пустеет, и применение
    * разрушило бы контейнер (все объекты DELETED, заголовок стёрт).
    * <p>
-   * Операции уровня пакета контейнера ({@code getSourceState}, {@code setSourceState},
-   * {@code replaceChildren}, {@code invalidateCaches}) передаются функциями из оверлоадов
-   * {@code run}: публичный API контейнеров не меняется. Подмена заголовка при смене
-   * файла конфигурации — выбор реализации по типу контейнера
-   * ({@code copyHeaderFrom} у контейнеров с разным типом параметра).
+   * Расхождение live-детекта формата исходников с зафиксированным при чтении
+   * (загрязнение дерева файлами другого формата) — тоже критическая ошибка:
+   * зафиксированный путь читал бы чужие файлы.
+   * <p>
+   * Операции уровня контейнера ({@code getSourceState}, {@code setSourceState},
+   * {@code replaceChildren}, {@code invalidateCaches}) передаются функциями из
+   * оверлоадов {@code run}: публичный API контейнеров не меняется. Подмена
+   * заголовка при смене файла конфигурации или модулей контейнера — выбор
+   * реализации по типу контейнера ({@code copyHeaderFrom} у контейнеров с
+   * разным типом параметра).
    */
   private static UpdateReport runCore(
     MDClass container,
@@ -444,6 +465,7 @@ class UpdateEngine {
       return noSourceState(container.getMdoReference());
     }
     var errors = new ArrayList<UpdateReport.Error>();
+    var root = state.getRoot();
 
     // ФАЗА DETECT (модель не меняется)
     var detect = detect(changedFiles, state);
@@ -455,7 +477,6 @@ class UpdateEngine {
     }
 
     // ФАЗА ПОДГОТОВКИ (модель не меняется)
-    var root = state.getRoot();
     // Файл конфигурации обязан присутствовать: без него состав пустеет, и
     // обновление молча разрушает модель (все объекты DELETED, заголовок стирается).
     // Путь вычисляется по формату из SourceState (зафиксирован при чтении), а не
@@ -467,12 +488,26 @@ class UpdateEngine {
         "Файл конфигурации отсутствует: " + compositionFile));
       return UpdateReport.of(List.of(), List.copyOf(errors));
     }
+    // Формат исходников зафиксирован при чтении в SourceState: зафиксированный
+    // путь вычисляет файл конфигурации и состав. Live-детект может разойтись
+    // (загрязнение дерева файлами другого формата: live-детект отдаёт
+    // предпочтение Designer) — тогда зафиксированный путь читал бы чужие
+    // файлы. Расхождение — критическая ошибка, модель нетронута
+    var liveSource = MDOReader.getConfigurationSourceByPath(root);
+    if (liveSource != state.getConfigurationSource()) {
+      return UpdateReport.of(List.of(), List.of(new UpdateReport.Error(root, null,
+        "Формат исходников не совпадает с зафиксированным при чтении: "
+          + "ожидается " + state.getConfigurationSource() + ", обнаружен " + liveSource)));
+    }
     // Изменился состав (объект добавлен/удалён/переименован): перехватить всё
     // дерево заново — новым и переименованным файлам нужны маркеры и маппинг
     // «файл → владелец», иначе следующий update() пропустит их изменения:
-    // детект перебирает только известные маркеры, а replaceMarkers маппинг
-    // владельцев не обновляет
-    var freshState = (detect.rescanRequired() || detect.compositionChanged())
+    // детект перебирает только известные маркеры, а публикация маркеров
+    // маппинг владельцев не обновляет. Изменённые пути без маркеров (файлы,
+    // добавленные после снимка) — тоже: владелец резолвится по свежему составу
+    var hasUntracked = detect.changedFiles().stream()
+      .anyMatch(file -> !state.getMarkers().containsKey(file));
+    var freshState = (detect.rescanRequired() || detect.compositionChanged() || hasUntracked)
       ? SourceState.capture(root, state.getReadSettings())
       : state;
     var composition = CompositionReader.of(root);
@@ -486,12 +521,19 @@ class UpdateEngine {
     // из изменений, Error попадает в отчёт.
     // Владельцев, которых НЕТ в свежем составе (переименование или удаление
     // объекта: файл вышел из состава файла конфигурации), не перечитываем —
-    // объект и так станет DELETED, ошибка перечитывания была бы ложной
+    // объект и так станет DELETED, ошибка перечитывания была бы ложной.
+    // Исчезнувшие с диска файлы отсутствуют в маппинге владельцев свежего
+    // состояния (обход видит только существующие файлы) — резерв прежнего
+    // маппинга; проверка freshNames сохранена: объект, намеренно удалённый
+    // из состава, становится DELETED без ложной ошибки чтения
     var fullNames = new LinkedHashSet<String>();
     for (var file : detect.changedFiles()) {
       var ownerOpt = freshState.ownerOf(file);
       if (ownerOpt.isEmpty()) {
-        continue; // файл конфигурации или служебный файл — обрабатывается отдельно
+        ownerOpt = state.ownerOf(file);
+      }
+      if (ownerOpt.isEmpty()) {
+        continue; // файл конфигурации или файл модуля контейнера — обрабатывается отдельно
       }
       var fullName = ownerOpt.get().getMdoRef(ScriptVariant.ENGLISH);
       if (fullName.equals(container.getMdoReference().getMdoRef(ScriptVariant.ENGLISH))) {
@@ -504,29 +546,54 @@ class UpdateEngine {
     }
     var reload = reload(root, fullNames, state.getReadSettings());
     errors.addAll(reload.errors());
+    // имена с ошибками чтения: файлы сохраняют прежние маркеры (подвешенное состояние)
+    var failedNames = new LinkedHashSet<>(reload.failedNames());
 
     // ФАЗА DELTA: порядок из свежего чтения; переиспользование/перечитывание/создание/удаление
     var delta = delta(container, freshOrder, reload.reloaded(), root, state.getReadSettings());
     errors.addAll(delta.errors());
+    failedNames.addAll(delta.failedNames());
+
+    // модули контейнера не имеют владельца в маппинге состава: список модулей
+    // обновляется только перечитыванием конфигурации (подмена заголовка
+    // переносит свежий список модулей)
+    var containerModuleChanged = detect.changedFiles().stream()
+      .anyMatch(file -> isContainerModuleFile(file, state.getConfigurationSource(), root));
 
     // ФАЗА ПРИМЕНЕНИЯ (чистые операции в памяти, атомарна).
-    // Мутабельная копия изменений — для RELOADED контейнера при смене файла конфигурации
+    // Мутабельная копия изменений — для RELOADED контейнера при смене заголовка
     var deltaChanges = new ArrayList<>(delta.changes());
-    // 1. Заголовок контейнера при изменении файла конфигурации
-    if (detect.compositionChanged()) {
+    // 1. Заголовок контейнера при изменении файла конфигурации или файлов
+    // модулей контейнера
+    var headerFailed = false;
+    if (detect.compositionChanged() || containerModuleChanged) {
       var freshContainer = MDOReader.readConfiguration(root, state.getReadSettings());
-      if (container instanceof Configuration cfg && freshContainer instanceof Configuration freshCfg) {
-        cfg.copyHeaderFrom(freshCfg); // package-метод: скаляры через сеттеры
-        deltaChanges.add(new UpdateReport.Change(
-          freshCfg.getMdoReference(), UpdateReport.Kind.RELOADED));
-      } else if (container instanceof ConfigurationExtension ext
-        && freshContainer instanceof ConfigurationExtension freshExt) {
-        ext.copyHeaderFrom(freshExt); // package-метод: скаляры через сеттеры
-        deltaChanges.add(new UpdateReport.Change(
-          freshExt.getMdoReference(), UpdateReport.Kind.RELOADED));
+      if (container instanceof Configuration cfg) {
+        // сбой полного чтения возвращает сентинел Configuration.EMPTY:
+        // копирование его пустого заголовка стёрло бы данные контейнера
+        if (freshContainer instanceof Configuration freshCfg && freshContainer != Configuration.EMPTY) {
+          cfg.copyHeaderFrom(freshCfg); // package-метод: скаляры через сеттеры
+          deltaChanges.add(new UpdateReport.Change(
+            freshCfg.getMdoReference(), UpdateReport.Kind.RELOADED));
+        } else {
+          errors.add(new UpdateReport.Error(compositionFile, null,
+            "Не удалось перечитать заголовок контейнера: " + compositionFile));
+          headerFailed = true;
+        }
+      } else if (container instanceof ConfigurationExtension ext) {
+        if (freshContainer instanceof ConfigurationExtension freshExt) {
+          ext.copyHeaderFrom(freshExt); // package-метод: скаляры через сеттеры
+          deltaChanges.add(new UpdateReport.Change(
+            freshExt.getMdoReference(), UpdateReport.Kind.RELOADED));
+        } else {
+          errors.add(new UpdateReport.Error(compositionFile, null,
+            "Не удалось перечитать заголовок контейнера: " + compositionFile));
+          headerFailed = true;
+        }
       } else {
         errors.add(new UpdateReport.Error(compositionFile, null,
           "Не удалось перечитать заголовок контейнера: " + compositionFile));
+        headerFailed = true;
       }
     }
     // 2. Дети: плоский список в свежем порядке + группировка по типу, подмена списков по типам
@@ -540,17 +607,146 @@ class UpdateEngine {
       }
     }
     childrenReplacer.accept(freshChildren, byType); // списки по типам + children в свежем порядке
-    // 3. Инвалидация managed-кэшей + маркеры SourceState
+    // 3. Инвалидация managed-кэшей
     cacheInvalidator.run();
-    var touched = new LinkedHashSet<>(detect.changedFiles());
-    touched.add(compositionFile);
-    if (detect.rescanRequired()) {
-      touched.addAll(freshState.getMarkers().keySet()); // полное перечитывание обновило все маркеры
+    // 4. Маркеры: свежий маркер публикуется только для применённых данных;
+    // файлы с упавшим перечитыванием сохраняют прежние маркеры
+    // (подвешенное состояние) — публикация поглотила бы изменение
+    var appliedNames = new LinkedHashSet<>(reload.reloaded().keySet());
+    for (var change : delta.changes()) {
+      if (change.kind() == UpdateReport.Kind.CREATED) {
+        appliedNames.add(change.mdoReference().getMdoRef(ScriptVariant.ENGLISH));
+      }
     }
-    sourceStateSetter.accept(freshState.replaceMarkers(touched));
+    sourceStateSetter.accept(reconcileMarkers(state, freshState, detect, compositionFile,
+      headerFailed, failedNames, appliedNames, freshNames));
     return UpdateReport.of(deltaChanges, List.copyOf(errors));
   }
 
+  /**
+   * Новое состояние с сводными маркерами: свежий маркер публикуется только
+   * для применённых данных. Правила:
+   * <ul>
+   *   <li>файлы уровня контейнера (файл конфигурации, файлы модулей контейнера)
+   *       — публикуются при успехе перечитывания заголовка, при сбое сохраняют
+   *       прежний маркер (подвешенное состояние);</li>
+   *   <li>файл с успешно перечитанным или созданным владельцем — публикуется;</li>
+   *   <li>файл с упавшим перечитыванием владельца — сохраняет прежний маркер
+   *       (подвешенное состояние): публикация поглотила бы изменение;</li>
+   *   <li>добавленный файл под переиспользованным владельцем — не публикуется
+   *       (данные владельца не перечитывались);</li>
+   *   <li>файл вне свежего состава — публикуется («увиден»: данные никого не
+   *       потребляют);</li>
+   *   <li>исчезнувший файл: владелец в свежем составе — сохраняет прежний маркер
+   *       (подвешенное состояние, следующий update() повторит попытку), иначе
+   *       маркер удаляется.</li>
+   * </ul>
+   */
+  private static SourceState reconcileMarkers(
+    SourceState state,
+    SourceState freshState,
+    DetectResult detect,
+    Path compositionFile,
+    boolean headerFailed,
+    Set<String> failedNames,
+    Set<String> appliedNames,
+    Set<String> freshNames
+  ) {
+    var newMarkers = new HashMap<>(state.getMarkers());
+    var universe = new LinkedHashSet<>(detect.changedFiles());
+    universe.add(compositionFile);
+    if (detect.rescanRequired()) {
+      // полное перечитывание: обрабатывается всё свежее дерево — добавленным
+      // файлам нужны маркеры (если их данные применены), исчезнувшим прежним
+      // файлам — удаление
+      universe.addAll(freshState.getMarkers().keySet());
+      universe.addAll(state.getMarkers().keySet());
+    }
+    for (var file : universe) {
+      if (!Files.isRegularFile(file)) {
+        // исчезнувший файл: владелец в свежем составе — подвешенное состояние
+        // (прежний маркер сохранён, следующий update() повторит попытку),
+        // иначе маркер удаляется
+        var ownerOpt = freshState.ownerOf(file);
+        if (ownerOpt.isEmpty()) {
+          ownerOpt = state.ownerOf(file);
+        }
+        if (ownerOpt.isPresent()
+          && freshNames.contains(ownerOpt.get().getMdoRef(ScriptVariant.ENGLISH))) {
+          continue;
+        }
+        newMarkers.remove(file);
+        continue;
+      }
+      if (file.equals(compositionFile)
+        || isContainerModuleFile(file, state.getConfigurationSource(), state.getRoot())) {
+        if (!headerFailed) {
+          putFreshMarker(newMarkers, file);
+        }
+        // при сбое заголовка прежний маркер сохранён (подвешенное состояние)
+        continue;
+      }
+      var ownerOpt = freshState.ownerOf(file);
+      if (ownerOpt.isEmpty()) {
+        ownerOpt = state.ownerOf(file);
+      }
+      if (ownerOpt.isEmpty()) {
+        putFreshMarker(newMarkers, file); // файл вне состава — «увиден»
+        continue;
+      }
+      var fullName = ownerOpt.get().getMdoRef(ScriptVariant.ENGLISH);
+      if (failedNames.contains(fullName)) {
+        continue; // подвешенное состояние: прежний маркер сохранён
+      }
+      if (appliedNames.contains(fullName)) {
+        putFreshMarker(newMarkers, file); // данные применены — свежий маркер
+        continue;
+      }
+      if (!freshNames.contains(fullName)) {
+        putFreshMarker(newMarkers, file); // вне свежего состава — «увиден»
+        continue;
+      }
+      // владелец в составе, но не применён (переиспользованный экземпляр):
+      // добавленный файл маркера не получает (данные владельца не перечитывались),
+      // существующий сохраняет прежний маркер (подвешенное состояние)
+    }
+    return freshState.withMarkers(newMarkers);
+  }
+
+  /**
+   * Файл модуля контейнера: модуль самого контейнера (конфигурации/расширения),
+   * не принадлежащий ни одному дочернему объекту — в маппинге состава владельца
+   * не имеет. Designer: {@code <root>/Ext/*.bsl}; EDT:
+   * {@code <root>/src/Configuration/*.bsl}. Список модулей обновляется
+   * перечитыванием конфигурации
+   */
+  private static boolean isContainerModuleFile(Path file, ConfigurationSource source, Path root) {
+    var parent = file.getParent();
+    if (parent == null || !file.getFileName().toString().endsWith(".bsl")) {
+      return false;
+    }
+    var moduleFolder = switch (source) {
+      case DESIGNER -> root.resolve("Ext");
+      case EDT -> root.resolve("src").resolve(MDOType.CONFIGURATION.nameEn());
+      default -> null;
+    };
+    return moduleFolder != null && parent.equals(moduleFolder);
+  }
+
+  /**
+   * Публикует свежий маркер файла, существующего на диске. Файл, исчезнувший
+   * между детектом и публикацией маркеров, сохраняет прежний маркер
+   * (подвешенное состояние)
+   */
+  private static void putFreshMarker(Map<Path, SourceState.FileMarker> markers, Path file) {
+    try {
+      var attrs = Files.readAttributes(file, BasicFileAttributes.class);
+      markers.put(file, new SourceState.FileMarker(
+        attrs.lastModifiedTime().toMillis(), attrs.size()));
+    } catch (IOException e) {
+      LOGGER.debug("Не удалось прочитать атрибуты файла при публикации маркера: {}", file, e);
+    }
+  }
   /**
    * Отчёт с единственной ошибкой: контейнер не читался с диска, обновление невозможно
    */
@@ -599,10 +795,13 @@ class UpdateEngine {
    * @param reloaded свежие экземпляры затронутых объектов (fullName → экземпляр)
    * @param errors ошибки перечитывания (битый XML, объект не найден);
    *               объект с ошибкой исключён из {@code reloaded}
+   * @param failedNames полные имена объектов с ошибками перечитывания:
+   *                    их файлы сохраняют прежние маркеры (подвешенное состояние)
    */
   record ReloadResult(
     Map<String, Object> reloaded,
-    List<UpdateReport.Error> errors
+    List<UpdateReport.Error> errors,
+    Set<String> failedNames
   ) {
   }
 
@@ -612,11 +811,14 @@ class UpdateEngine {
    * @param freshObjects свежий набор объектов в порядке источника (fullName → экземпляр)
    * @param changes записи изменений (CREATED/RELOADED/DELETED)
    * @param errors ошибки чтения новых объектов
+   * @param failedNames полные имена объектов с ошибками чтения:
+   *                    их файлы сохраняют прежние маркеры (подвешенное состояние)
    */
   record DeltaResult(
     Map<String, MD> freshObjects,
     List<UpdateReport.Change> changes,
-    List<UpdateReport.Error> errors
+    List<UpdateReport.Error> errors,
+    Set<String> failedNames
   ) {
   }
 }

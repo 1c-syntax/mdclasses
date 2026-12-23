@@ -351,6 +351,34 @@ class ExternalReportUpdateTest {
     assertThat(report.getName()).isEqualTo(OLD_NAME);
   }
 
+  @Test
+  void updateWithDeletedDescriptorReportsErrorInsteadOfNeighbour(@TempDir Path tempDir) throws IOException {
+    // given: два описания одного типа в одном каталоге; источник создан
+    // по первому файлу описания
+    var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
+    var descriptionFile = srcDir.resolve("erf").resolve(OLD_NAME + ".xml");
+    var neighbourFile = srcDir.resolve("erf").resolve("ВторойОтчет.xml");
+    Files.writeString(neighbourFile, Files.readString(descriptionFile)
+      .replace("<Name>" + OLD_NAME + "</Name>", "<Name>ВторойОтчет</Name>"));
+    var report = (ExternalReport) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
+    var identity = report;
+
+    // when: исходное описание удалено, валидный сосед того же типа остался
+    Files.delete(descriptionFile);
+    var updateReport = report.update();
+
+    // then: ошибка об отсутствии ИСХОДНОГО описания; контейнер нетронут —
+    // данные соседа не перепривязываются к экземпляру (выбор соседа недопустим)
+    assertThat(updateReport.hasErrors()).isTrue();
+    assertThat(updateReport.getErrors()).singleElement().satisfies(error -> {
+      assertThat(error.path()).isEqualTo(descriptionFile);
+      assertThat(error.message()).contains("отсутствует");
+    });
+    assertThat(updateReport.getChanges()).isEmpty();
+    assertThat(report).isSameAs(identity);
+    assertThat(report.getName()).isEqualTo(OLD_NAME);
+  }
+
   // ==================== helpers ====================
 
   private static MdoReference reportRef(String name) {
