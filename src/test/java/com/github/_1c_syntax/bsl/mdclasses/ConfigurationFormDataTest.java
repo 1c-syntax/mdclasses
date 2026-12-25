@@ -23,8 +23,6 @@ package com.github._1c_syntax.bsl.mdclasses;
 
 import com.github._1c_syntax.bsl.mdo.Catalog;
 import com.github._1c_syntax.bsl.mdo.children.ObjectForm;
-import com.github._1c_syntax.bsl.types.MDOType;
-import com.github._1c_syntax.bsl.types.MdoReference;
 import org.apache.commons.io.file.PathUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -37,16 +35,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Перечитывание sidecar данных формы конфигурации ({@code Ext/Form.xml} для
- * Конфигуратора, {@code Form.form} для EDT) при {@code Configuration.update()}:
- * существующий, но нечитаемый файл данных формы не должен молча подменять
- * валидные данные живого контейнера пустой формой — перечитывание репортит
- * ошибку, старый объект сохраняется, маркер файла подвешен. Легитимно
- * отсутствующий sidecar продолжает трактоваться как пустая форма без ошибки.
- * Сценарии симметричны для обоих форматов исходников.
+ * Конфигуратора, {@code Form.form} для EDT) при {@code Configuration.update()}.
+ * Строгой проверки файлов данных формы нет: существующий, но нечитаемый sidecar
+ * трактуется как пустая форма — перечитывание проходит без ошибки, данные формы
+ * становятся пустыми. Легитимно отсутствующий sidecar трактуется так же — пустая
+ * форма без ошибки. После восстановления файла следующее обновление перечитывает
+ * валидные данные формы. Сценарии симметричны для обоих форматов исходников.
  * <p>
- * Кейсы: (1) битый sidecar — ошибка перечитывания, объект и маркер сохранены;
- * (2) восстановление файла — перечитывание успешно, маркер опубликован;
- * (3) отсутствующий sidecar — пустые данные формы без ошибки.
+ * Кейсы: (1) битый sidecar — пустые данные формы без ошибки; (2) восстановление
+ * файла — следующее обновление возвращает валидные данные формы; (3)
+ * отсутствующий sidecar — пустые данные формы без ошибки.
  * <p>
  * Мутации ФС — только на копиях фикстур (designer cf / EDT configuration)
  * в {@code @TempDir}.
@@ -59,40 +57,30 @@ class ConfigurationFormDataTest {
     Path.of("src", "test", "resources", "ext", "edt", "mdclasses", "configuration");
 
   private static final String CATALOG_NAME = "Справочник1";
-  private static final String CATALOG_FULL_NAME = "Catalog." + CATALOG_NAME;
   private static final String FORM_NAME = "ФормаЭлемента";
 
-  // (1) Designer: существующий, но нечитаемый sidecar -> ошибка перечитывания,
-  // старый объект с валидными данными сохранён, маркер подвешен
+  // (1) Designer: существующий, но нечитаемый sidecar -> перечитывание успешно,
+  // данные формы пустые (строгой проверки нет: битая форма трактуется как пустая)
   @Test
-  void updateWithBrokenFormSidecarReportsReloadErrorDesigner(@TempDir Path tempDir) throws IOException {
+  void updateWithBrokenFormSidecarResultsInEmptyDataDesigner(@TempDir Path tempDir) throws IOException {
     // given: конфигурация из копии фикстура; у объекта валидный sidecar данных формы
     var root = copyFixture(DESIGNER_CF_FIXTURE, tempDir);
     var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
-    var oldCatalog = findCatalog(configuration);
     var formDataFile = designerFormDataFile(root);
-    assertThat(findForm(oldCatalog, FORM_NAME).getData().isEmpty()).isFalse();
+    assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isFalse();
 
     // when: файл данных формы испорчен в невалидный XML (дочерний объект, не описание)
     Files.writeString(formDataFile, "<Form><Attribute name=\"Реквизит1\" id=\"2\">");
 
-    // then: перечитывание отклонено — ошибка в отчёте, изменений нет
+    // then: ошибки нет — перечитывание прошло, данные формы пустые
     var report = configuration.update();
 
-    assertThat(report.hasErrors()).isTrue();
-    assertThat(report.getChanges()).isEmpty();
-    assertThat(report.getErrors()).singleElement().satisfies(error -> {
-      assertThat(error.mdoReference()).isEqualTo(MdoReference.create(MDOType.CATALOG, CATALOG_NAME));
-      assertThat(error.message()).contains("Не удалось перечитать объект", CATALOG_FULL_NAME);
-    });
-    // и: старый объект с валидными данными формы сохранён, маркер подвешен
-    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
-    assertThat(findForm(oldCatalog, FORM_NAME).getData().isEmpty()).isFalse();
-    assertThat(configuration.sourceState.isCurrent(formDataFile)).isFalse();
-    assertThat(configuration.sourceState.markerOf(formDataFile)).isNotNull();
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isTrue();
   }
 
-  // (2) Designer: восстановление файла -> перечитывание успешен, маркер опубликован
+  // (2) Designer: восстановление файла -> следующее обновление перечитывает
+  // валидные данные формы
   @Test
   void updateAfterFormSidecarRestoredSucceedsDesigner(@TempDir Path tempDir) throws IOException {
     // given: конфигурация из копии фикстура; файл данных формы испорчен
@@ -101,12 +89,13 @@ class ConfigurationFormDataTest {
     var formDataFile = designerFormDataFile(root);
     var formDataBefore = Files.readString(formDataFile);
     Files.writeString(formDataFile, "<Form><Attribute name=\"Реквизит1\" id=\"2\">");
-    assertThat(configuration.update().hasErrors()).isTrue();
+    // строгости нет: битая форма при первом обновлении трактуется как пустая, без ошибки
+    assertThat(configuration.update().hasErrors()).isFalse();
 
     // when: файл восстановлен в исходное состояние
     Files.writeString(formDataFile, formDataBefore);
 
-    // then: перечитывание успешно, данные формы валидны, маркер опубликован
+    // then: следующее обновление перечитывает валидные данные формы
     var report = configuration.update();
 
     assertThat(report.hasErrors()).isFalse();
@@ -133,37 +122,28 @@ class ConfigurationFormDataTest {
     assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isTrue();
   }
 
-  // (4) EDT: существующий, но нечитаемый sidecar -> ошибка перечитывания,
-  // старый объект с валидными данными сохранён, маркер подвешен
+  // (4) EDT: существующий, но нечитаемый sidecar -> перечитывание успешно,
+  // данные формы пустые (строгой проверки нет: битая форма трактуется как пустая)
   @Test
-  void updateWithBrokenFormSidecarReportsReloadErrorEdt(@TempDir Path tempDir) throws IOException {
+  void updateWithBrokenFormSidecarResultsInEmptyDataEdt(@TempDir Path tempDir) throws IOException {
     // given: конфигурация из копии EDT-фикстура; у объекта валидный sidecar данных формы
     var root = copyFixture(EDT_CF_FIXTURE, tempDir);
     var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
-    var oldCatalog = findCatalog(configuration);
     var formDataFile = edtFormDataFile(root);
-    assertThat(findForm(oldCatalog, FORM_NAME).getData().isEmpty()).isFalse();
+    assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isFalse();
 
     // when: файл данных формы испорчен в невалидный XML (дочерний объект, не описание)
     Files.writeString(formDataFile, "<form:Form><items><name>unclosed");
 
-    // then: перечитывание отклонено — ошибка в отчёте, изменений нет
+    // then: ошибки нет — перечитывание прошло, данные формы пустые
     var report = configuration.update();
 
-    assertThat(report.hasErrors()).isTrue();
-    assertThat(report.getChanges()).isEmpty();
-    assertThat(report.getErrors()).singleElement().satisfies(error -> {
-      assertThat(error.mdoReference()).isEqualTo(MdoReference.create(MDOType.CATALOG, CATALOG_NAME));
-      assertThat(error.message()).contains("Не удалось перечитать объект", CATALOG_FULL_NAME);
-    });
-    // и: старый объект с валидными данными формы сохранён, маркер подвешен
-    assertThat(findCatalog(configuration)).isSameAs(oldCatalog);
-    assertThat(findForm(oldCatalog, FORM_NAME).getData().isEmpty()).isFalse();
-    assertThat(configuration.sourceState.isCurrent(formDataFile)).isFalse();
-    assertThat(configuration.sourceState.markerOf(formDataFile)).isNotNull();
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isTrue();
   }
 
-  // (5) EDT: восстановление файла -> перечитывание успешно, маркер опубликован
+  // (5) EDT: восстановление файла -> следующее обновление перечитывает
+  // валидные данные формы
   @Test
   void updateAfterFormSidecarRestoredSucceedsEdt(@TempDir Path tempDir) throws IOException {
     // given: конфигурация из копии EDT-фикстура; файл данных формы испорчен
@@ -172,12 +152,13 @@ class ConfigurationFormDataTest {
     var formDataFile = edtFormDataFile(root);
     var formDataBefore = Files.readString(formDataFile);
     Files.writeString(formDataFile, "<form:Form><items><name>unclosed");
-    assertThat(configuration.update().hasErrors()).isTrue();
+    // строгости нет: битая форма при первом обновлении трактуется как пустая, без ошибки
+    assertThat(configuration.update().hasErrors()).isFalse();
 
     // when: файл восстановлен в исходное состояние
     Files.writeString(formDataFile, formDataBefore);
 
-    // then: перечитывание успешно, данные формы валидны, маркер опубликован
+    // then: следующее обновление перечитывает валидные данные формы
     var report = configuration.update();
 
     assertThat(report.hasErrors()).isFalse();

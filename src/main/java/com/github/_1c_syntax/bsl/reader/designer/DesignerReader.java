@@ -101,15 +101,6 @@ public class DesignerReader implements MDReader {
   @Getter
   private final MDCReadSettings readSettings;
 
-  /**
-   * Признак строгой проверки данных формы: в этом режиме существующий,
-   * но нечитаемый файл данных формы является ошибкой чтения, а не пустой
-   * формой. Флаг ставит вызывающая сторона перечитывания через
-   * {@link #setStrictFormData(boolean)}; первичное чтение не строгое.
-   * Ридер создаётся на каждое чтение, конкурентных читателей у экземпляра нет
-   */
-  private boolean strictFormData;
-
   public DesignerReader(Path path, MDCReadSettings readSettings) {
     this.xstream = createXMLMapper();
     var normalizedPath = path.toAbsolutePath();
@@ -158,11 +149,6 @@ public class DesignerReader implements MDReader {
   }
 
   @Override
-  public void setStrictFormData(boolean strict) {
-    this.strictFormData = strict;
-  }
-
-  @Override
   @Nullable
   public Object read(Path folder, String fullName) {
     var dotPosition = fullName.indexOf('.');
@@ -188,14 +174,7 @@ public class DesignerReader implements MDReader {
     if (!formDataPath.toFile().exists()) {
       return EmptyFormData.EMPTY;
     }
-    var formData = (FormData) read(formDataPath);
-    if (formData == null && strictFormData) {
-      // Файл данных формы существует, но не читается. В строгом режиме
-      // (перечитывание) это ошибка чтения, а не пустая форма: исключение
-      // остановит чтение, и обновление сообщит об ошибке без мутаций контейнера
-      throw new IllegalStateException("Не удалось прочитать данные формы: " + formDataPath);
-    }
-    return formData;
+    return (FormData) read(formDataPath);
   }
 
   @Override

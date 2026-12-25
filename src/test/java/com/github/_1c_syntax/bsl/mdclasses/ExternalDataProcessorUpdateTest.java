@@ -44,10 +44,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * детект по маркерам, данные свежие, идентичность контейнера сохранена, кэши свежие;
  * (b) изменение и добавление файла дерева исходников → полное перечитывание;
  * (c) битый файл описания → ошибка в отчёте, контейнер нетронут; (d) без изменений →
- * пустой отчёт; (e) данные формы: битый файл данных формы → ошибка перечитывания,
- * данные и маркеры сохранены, отсутствующий файл → пустые данные без ошибки,
- * валидная мутация → свежие данные формы; защитный случай контейнера без
- * метаданных чтения; доверенный список путей.
+ * пустой отчёт; (e) данные формы: строгой проверки нет — битый или отсутствующий
+ * файл данных формы трактуется как пустая форма без ошибки (перечитывание ведёт
+ * себя как первичное чтение), валидная мутация → свежие данные формы;
+ * защитный случай контейнера без метаданных чтения; доверенный список путей.
  * <p>
  * Мутации ФС — только на копиях фикстур (designer epf / EDT external) в {@code @TempDir}.
  */
@@ -263,17 +263,16 @@ class ExternalDataProcessorUpdateTest {
 
   // ==================== данные формы ====================
 
-  // (1) битый файл данных формы -> ошибка в отчёте, данные и маркеры сохранены
+  // (1) битый файл данных формы -> перечитывание успешно, данные формы пустые
+  // (строгой проверки нет: битая форма трактуется как пустая, как при первичном чтении)
   @Test
-  void updateWithBrokenFormDataKeepsContainerUntouchedDesigner(@TempDir Path tempDir) throws IOException {
+  void updateWithBrokenFormDataResultsInEmptyDataDesigner(@TempDir Path tempDir) throws IOException {
     // given: внешняя обработка из копии designer-фикстура; данные формы валидны
     var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("epf");
     var descriptionFile = root.resolve(OLD_NAME + ".xml");
     var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var identity = processor;
-    var formsBefore = processor.getForms();
-    var stateBefore = processor.getSourceState();
     assertThat(findForm(processor, FORM_NAME).getData().getAttributes())
       .extracting(FormItem::getName)
       .containsExactly("Объект", "Реквизит1");
@@ -283,23 +282,15 @@ class ExternalDataProcessorUpdateTest {
       .resolve("Forms").resolve(FORM_NAME).resolve("Ext").resolve("Form.xml");
     Files.writeString(formDataFile, "<Form><Attribute name=\"Реквизит1\" id=\"2\">");
 
-    // then: перечитывание отклонено — ошибка в отчёте, контейнер нетронут
+    // then: ошибки нет — перечитывание состоялось, данные формы пустые
     var updateReport = processor.update();
 
-    assertThat(updateReport.hasErrors()).isTrue();
-    assertThat(updateReport.getChanges()).isEmpty();
-    assertThat(updateReport.getErrors()).singleElement().satisfies(error -> {
-      assertThat(error.path()).isEqualTo(descriptionFile.toAbsolutePath().normalize());
-      assertThat(error.mdoReference()).isEqualTo(processorRef(OLD_NAME));
-      assertThat(error.message()).contains("Не удалось перечитать внешний источник");
-    });
-    // и: идентичность, данные и маркеры сохранены — мутаций нет вовсе
+    assertThat(updateReport.hasErrors()).isFalse();
+    assertThat(updateReport.getChanges()).containsExactly(
+      new UpdateReport.Change(processorRef(OLD_NAME), UpdateReport.Kind.RELOADED));
+    // и: идентичность контейнера сохранена — данные скопированы из свежего чтения
     assertThat(processor).isSameAs(identity);
-    assertThat(processor.getForms()).isSameAs(formsBefore);
-    assertThat(processor.getSourceState()).isSameAs(stateBefore);
-    assertThat(findForm(processor, FORM_NAME).getData().getAttributes())
-      .extracting(FormItem::getName)
-      .containsExactly("Объект", "Реквизит1");
+    assertThat(findForm(processor, FORM_NAME).getData().isEmpty()).isTrue();
   }
 
   // (2) легитимно отсутствующий файл данных формы -> успех, данные пустые
@@ -348,17 +339,16 @@ class ExternalDataProcessorUpdateTest {
       .containsExactly("Объект", "Реквизит1Изменён");
   }
 
-  // (4) EDT: битый файл данных формы -> ошибка в отчёте, данные и маркеры сохранены
+  // (4) EDT: битый файл данных формы -> перечитывание успешно, данные формы пустые
+  // (строгой проверки нет: битая форма трактуется как пустая, как при первичном чтении)
   @Test
-  void updateWithBrokenFormDataKeepsContainerUntouchedEdt(@TempDir Path tempDir) throws IOException {
+  void updateWithBrokenFormDataResultsInEmptyDataEdt(@TempDir Path tempDir) throws IOException {
     // given: внешняя обработка из копии EDT-фикстура; данные формы валидны
     var srcDir = copyFixture(EDT_EXTERNAL_SRC, tempDir);
     var root = srcDir.resolve("ExternalDataProcessors").resolve(OLD_NAME);
     var descriptionFile = root.resolve(OLD_NAME + ".mdo");
     var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
     var identity = processor;
-    var formsBefore = processor.getForms();
-    var stateBefore = processor.getSourceState();
     assertThat(findForm(processor, FORM_NAME).getData().getAttributes())
       .extracting(FormItem::getName)
       .containsExactly("Объект", "Реквизит1");
@@ -367,23 +357,15 @@ class ExternalDataProcessorUpdateTest {
     var formDataFile = root.resolve("Forms").resolve(FORM_NAME).resolve("Form.form");
     Files.writeString(formDataFile, "<form:Form><items><name>unclosed");
 
-    // then: перечитывание отклонено — ошибка в отчёте, контейнер нетронут
+    // then: ошибки нет — перечитывание состоялось, данные формы пустые
     var updateReport = processor.update();
 
-    assertThat(updateReport.hasErrors()).isTrue();
-    assertThat(updateReport.getChanges()).isEmpty();
-    assertThat(updateReport.getErrors()).singleElement().satisfies(error -> {
-      assertThat(error.path()).isEqualTo(descriptionFile.toAbsolutePath().normalize());
-      assertThat(error.mdoReference()).isEqualTo(processorRef(OLD_NAME));
-      assertThat(error.message()).contains("Не удалось перечитать внешний источник");
-    });
-    // и: идентичность, данные и маркеры сохранены — мутаций нет вовсе
+    assertThat(updateReport.hasErrors()).isFalse();
+    assertThat(updateReport.getChanges()).containsExactly(
+      new UpdateReport.Change(processorRef(OLD_NAME), UpdateReport.Kind.RELOADED));
+    // и: идентичность контейнера сохранена — данные скопированы из свежего чтения
     assertThat(processor).isSameAs(identity);
-    assertThat(processor.getForms()).isSameAs(formsBefore);
-    assertThat(processor.getSourceState()).isSameAs(stateBefore);
-    assertThat(findForm(processor, FORM_NAME).getData().getAttributes())
-      .extracting(FormItem::getName)
-      .containsExactly("Объект", "Реквизит1");
+    assertThat(findForm(processor, FORM_NAME).getData().isEmpty()).isTrue();
   }
 
   // (5) EDT: легитимно отсутствующий файл данных формы -> успех, данные пустые

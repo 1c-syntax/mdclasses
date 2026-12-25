@@ -92,27 +92,6 @@ public class MDOReader {
   }
 
   /**
-   * Перечитывает указанный объект метаданных или контейнер в строгом режиме:
-   * существующий, но нечитаемый sidecar данных формы является ошибкой
-   * перечитывания. Первичное чтение выполняет {@link #read(Path, String, MDCReadSettings)}
-   *
-   * @param folder       Каталог исходников
-   * @param fullName     Полное имя объекта
-   * @param readSettings Настройки чтения
-   * @return Прочитанный объект метаданных. Если чтение не удалось, то вернется NULL
-   */
-  @Nullable
-  public Object reread(Path folder, String fullName, MDCReadSettings readSettings) {
-    var reader = createReader(folder, readSettings, MDOType.UNKNOWN);
-    reader.setStrictFormData(true);
-    if (folder.toFile().isFile()) {
-      return reader.read(fullName);
-    } else {
-      return reader.read(folder, fullName);
-    }
-  }
-
-  /**
    * Производит чтение внешнего контейнера метаданных (внешней обработки или отчета) по файлу описания
    *
    * @param mdoPath Путь к файлу описания
@@ -131,21 +110,6 @@ public class MDOReader {
    */
   public MDClass readExternalSource(Path mdoPath, MDCReadSettings readSettings) {
     return createReader(mdoPath, readSettings, MDOType.EXTERNAL_REPORT).readExternalSource();
-  }
-
-  /**
-   * Перечитывает внешний контейнер метаданных (внешнюю обработку или отчет) по файлу описания
-   * в строгом режиме: существующий, но нечитаемый файл данных формы является ошибкой
-   * перечитывания. Первичное чтение выполняет {@link #readExternalSource(Path, MDCReadSettings)}
-   *
-   * @param mdoPath      Путь к файлу описания
-   * @param readSettings Настройки чтения
-   * @return Прочитанный контейнер метаданных (внешний отчет или обработка)
-   */
-  public MDClass rereadExternalSource(Path mdoPath, MDCReadSettings readSettings) {
-    var reader = createReader(mdoPath, readSettings, MDOType.EXTERNAL_REPORT);
-    reader.setStrictFormData(true);
-    return reader.readExternalSource();
   }
 
   /**

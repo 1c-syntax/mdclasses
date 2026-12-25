@@ -231,9 +231,7 @@ public class ExternalDataProcessor implements ExternalSource {
       this::setSourceState,
       this::invalidateCaches,
       (Path mdoPath, MDCReadSettings readSettings) -> {
-        // перечитывание: строгая проверка — существующий, но нечитаемый файл
-        // данных формы ошибка перечитывания (первичное чтение не строгое)
-        var fresh = MDOReader.rereadExternalSource(mdoPath, readSettings);
+        var fresh = MDOReader.readExternalSource(mdoPath, readSettings);
         // Контракт ридеров: при ошибке разбора (битый или исчезнувший файл
         // описания) исключение не бросается — возвращается разделяемый
         // ExternalReport.EMPTY; чужой тип — признак неудачи, а не данные
