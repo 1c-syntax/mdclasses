@@ -44,7 +44,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Кейсы: (1) битый sidecar — пустые данные формы без ошибки; (2) восстановление
  * файла — следующее обновление возвращает валидные данные формы; (3)
- * отсутствующий sidecar — пустые данные формы без ошибки.
+ * отсутствующий sidecar — пустые данные формы без ошибки; (4) исчезновение
+ * sidecar обработано однократно — маркер исчезнувшего файла удалён, следующее
+ * обновление молчит (без циклического RELOADED владельца).
  * <p>
  * Мутации ФС — только на копиях фикстур (designer cf / EDT configuration)
  * в {@code @TempDir}.
@@ -183,6 +185,61 @@ class ConfigurationFormDataTest {
 
     assertThat(report.hasErrors()).isFalse();
     assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isTrue();
+  }
+
+  // (7) Designer: исчезновение sidecar обработано однократно — маркер исчезнувшего
+  // файла удалён (владелец успешно перечитан), следующее обновление молчит:
+  // без циклического RELOADED владельца
+  @Test
+  void updateWithAbsentFormSidecarRemovesMarkerAndRepeatIsSilentDesigner(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyFixture(DESIGNER_CF_FIXTURE, tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var formDataFile = designerFormDataFile(root);
+    assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isFalse();
+
+    // when: файл данных формы исчез из дерева исходников
+    Files.delete(formDataFile);
+
+    // then: перечитывание успешно, данные формы пустые (не ошибка)
+    var report = configuration.update();
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isTrue();
+
+    // и: маркер исчезнувшего файла удалён — исчезновение обработано успешно
+    // перечитанным владельцем, подвешенный маркер не требуется
+    assertThat(configuration.getSourceState().getMarkers()).doesNotContainKey(formDataFile);
+
+    // и: следующее обновление молчит — исчезнувший файл не помечен изменённым,
+    // владелец не репортится RELOADED циклически
+    var secondReport = configuration.update();
+    assertThat(secondReport.hasErrors()).isFalse();
+    assertThat(secondReport.getChanges()).isEmpty();
+  }
+
+  // (8) EDT: исчезновение sidecar обработано однократно — маркер исчезнувшего
+  // файла удалён (владелец успешно перечитан), следующее обновление молчит
+  @Test
+  void updateWithAbsentFormSidecarRemovesMarkerAndRepeatIsSilentEdt(@TempDir Path tempDir) throws IOException {
+    // given
+    var root = copyFixture(EDT_CF_FIXTURE, tempDir);
+    var configuration = (Configuration) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var formDataFile = edtFormDataFile(root);
+    assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isFalse();
+
+    // when: файл данных формы исчез из дерева исходников
+    Files.delete(formDataFile);
+
+    // then: перечитывание успешно, данные формы пустые (не ошибка)
+    var report = configuration.update();
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(findForm(findCatalog(configuration), FORM_NAME).getData().isEmpty()).isTrue();
+
+    // и: маркер исчезнувшего файла удалён, следующее обновление молчит
+    assertThat(configuration.getSourceState().getMarkers()).doesNotContainKey(formDataFile);
+    var secondReport = configuration.update();
+    assertThat(secondReport.hasErrors()).isFalse();
+    assertThat(secondReport.getChanges()).isEmpty();
   }
 
   // ==================== helpers ====================

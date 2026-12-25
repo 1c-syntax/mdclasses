@@ -118,13 +118,16 @@ public final class Solution implements CF {
    * Индекс членства: путь файла конфигурации контейнера, прочитанного с диска,
    * → контейнер. Строится при чтении решения независимо от доступности
    * базового состояния контейнера: отказанный базовый снимок не скрывает
-   * членство. Не данные модели — из сериализации исключено.
+   * членство. Пополняется аддитивно при обнаружении новых подпроектов в
+   * обновлении: членство фиксируется в момент создания контейнера.
+   * Изменяемая карта — решением владеет индекс и дополняет его.
+   * Не данные модели — из сериализации исключено.
    */
   @Getter(AccessLevel.PACKAGE)
   @EqualsAndHashCode.Exclude
   @ToString.Exclude
   @Builder.Default
-  private Map<Path, CF> membershipIndex = Collections.emptyMap();
+  private Map<Path, CF> membershipIndex = new HashMap<>();
 
   /**
    * Возвращает принадлежность для заданной ссылки на объект метаданных.
@@ -592,6 +595,13 @@ public final class Solution implements CF {
         freshExtensions.add(freshExt);
         compositionChanges.add(new UpdateReport.Change(
           freshExt.getMdoReference(), UpdateReport.Kind.CREATED));
+        // Членство дописывается в индекс аддитивно: путь дескриптора известен
+        // только в момент создания. Если базовое состояние расширения не
+        // зафиксировано (смешанный формат корня), индекс — единственный
+        // источник знания о членстве для следующего update(): без записи файл
+        // конфигурации снова будет распознан как новый (дубль + CREATED), а
+        // исчезновение подпроекта не детектируется
+        membershipIndex.put(configFile, freshExt);
       } else {
         // Новый контейнер базовой конфигурации: базовая конфигурация подстановке не подлежит
         errors.add(new UpdateReport.Error(configFile, null,

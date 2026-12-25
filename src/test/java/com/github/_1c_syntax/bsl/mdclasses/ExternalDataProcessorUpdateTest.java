@@ -261,6 +261,34 @@ class ExternalDataProcessorUpdateTest {
     assertThat(processor.getForms()).isSameAs(formsBefore);
   }
 
+  @Test
+  void updateWithBrokenCompositionFileInTreeKeepsContainerUntouched(@TempDir Path tempDir) throws IOException {
+    // given: загрязнённое дерево исходников — невалидный Configuration.xml рядом
+    // с дескриптором внешнего источника: capture строит карту «файл → владелец»
+    // через CompositionReader, чтение битого состава бросает исключение —
+    // оно не должно покидать обновление (контракт движка), ошибка — в отчёте
+    var srcDir = copyFixture(DESIGNER_EXTERNAL_SRC, tempDir);
+    var root = srcDir.resolve("epf");
+    var descriptionFile = root.resolve(OLD_NAME + ".xml");
+    var processor = (ExternalDataProcessor) MDClasses.createExternalSource(descriptionFile, MDCReadSettings.TRACK_CHANGES);
+    var formsBefore = processor.getForms();
+    Files.writeString(root.resolve("Configuration.xml"), "<MetaDataObject><Child>unclosed");
+
+    // when
+    var updateReport = processor.update();
+
+    // then: ошибка в отчёте, контейнер нетронут
+    assertThat(updateReport.hasErrors()).isTrue();
+    assertThat(updateReport.getChanges()).isEmpty();
+    assertThat(updateReport.getErrors()).singleElement().satisfies(error -> {
+      assertThat(error.path()).isEqualTo(root.toAbsolutePath().normalize());
+      assertThat(error.mdoReference()).isEqualTo(processorRef(OLD_NAME));
+      assertThat(error.message()).contains("Не удалось прочитать дерево исходников контейнера");
+    });
+    assertThat(processor.getName()).isEqualTo(OLD_NAME);
+    assertThat(processor.getForms()).isSameAs(formsBefore); // мутаций нет вовсе
+  }
+
   // ==================== данные формы ====================
 
   // (1) битый файл данных формы -> перечитывание успешно, данные формы пустые

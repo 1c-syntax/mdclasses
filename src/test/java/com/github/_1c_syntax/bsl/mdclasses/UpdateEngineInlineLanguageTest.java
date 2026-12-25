@@ -130,7 +130,7 @@ class UpdateEngineInlineLanguageTest {
     // when: в файл конфигурации дописан узел <languages>
     var compositionFile = compositionFile(root);
     Files.writeString(compositionFile, Files.readString(compositionFile)
-      .replace("  </languages>\n", "  </languages>\n  " + GERMAN_LANGUAGE_NODE));
+      .replace("  </languages>", "  </languages>\n  " + GERMAN_LANGUAGE_NODE));
     var report = ext.update();
 
     // then: ошибок нет; новый язык в модели со свежими данными, репорт CREATED;
@@ -153,7 +153,7 @@ class UpdateEngineInlineLanguageTest {
     var oldLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
     var compositionFile = compositionFile(root);
     Files.writeString(compositionFile, Files.readString(compositionFile)
-      .replace("  </languages>\n", "  </languages>\n  " + GERMAN_LANGUAGE_NODE));
+      .replace("  </languages>", "  </languages>\n  " + GERMAN_LANGUAGE_NODE));
 
     // when: принудительное обновление (весь каталог считается изменённым)
     var report = ext.forceUpdate();
@@ -170,6 +170,33 @@ class UpdateEngineInlineLanguageTest {
   }
 
   @Test
+  void updateCreatesNewInlineEdtLanguageWithCrlfCompositionFile(@TempDir Path tempDir) throws IOException {
+    // given: checkout Windows с core.autocrlf=true переводит LF-фикстуры в CRLF —
+    // вставка языка обязана работать вне зависимости от окончаний строк файла
+    var root = copyExtensionFixture(tempDir);
+    var ext = (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
+    var oldLanguage = (Language) ext.findChild(LANGUAGE_REF).orElseThrow();
+    var compositionFile = compositionFile(root);
+    // нормализация к CRLF идемпотентна: безопасна и для LF-фикстура, и для checkout Windows
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("\r\n", "\n").replace("\n", "\r\n"));
+    assertThat(Files.readString(compositionFile)).contains("\r\n");
+
+    // when: в файл конфигурации с CRLF-окончаниями дописан узел <languages>
+    Files.writeString(compositionFile, Files.readString(compositionFile)
+      .replace("  </languages>", "  </languages>\n  " + GERMAN_LANGUAGE_NODE));
+    // вставка не должна молча становиться no-op на CRLF-содержимом
+    assertThat(Files.readString(compositionFile)).contains("a1000000-0000-4000-8000-000000000001");
+    var report = ext.update();
+
+    // then: новый язык создан из данных свежего контейнера
+    assertThat(report.hasErrors()).isFalse();
+    var freshLanguage = (Language) ext.findChild(GERMAN_LANGUAGE_REF).orElseThrow();
+    assertThat(freshLanguage.getLanguageCode()).isEqualTo("de");
+    assertThat(ext.findChild(LANGUAGE_REF)).containsSame(oldLanguage);
+  }
+
+  @Test
   void updateWithObjectPathOnlyCreatesNewInlineEdtLanguage(@TempDir Path tempDir) throws IOException {
     // given: новый встроенный язык добавлен в файл конфигурации после чтения
     // модели; в явном списке обновления — только файл объекта (путь файла
@@ -178,7 +205,7 @@ class UpdateEngineInlineLanguageTest {
     var ext = (ConfigurationExtension) MDClasses.createConfiguration(root, MDCReadSettings.TRACK_CHANGES);
     var compositionFile = compositionFile(root);
     Files.writeString(compositionFile, Files.readString(compositionFile)
-      .replace("  </languages>\n", "  </languages>\n  " + GERMAN_LANGUAGE_NODE));
+      .replace("  </languages>", "  </languages>\n  " + GERMAN_LANGUAGE_NODE));
     var objectFile = root.resolve("src").resolve("Catalogs")
       .resolve("Расш1_Справочник3").resolve("Расш1_Справочник3.mdo");
 

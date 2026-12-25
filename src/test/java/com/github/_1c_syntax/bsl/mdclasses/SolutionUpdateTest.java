@@ -72,7 +72,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * с самым глубоким корнем — маркер неглубокого корня не наследуется;
  * (17) индекс членства не зависит от доступности базового состояния:
  * расширение с отказанным baseline не пересоздаётся из собственного файла
- * конфигурации при каждом update().
+ * конфигурации при каждом update(); (18) расширение, обнаруженное при
+ * update() без базового состояния, дописывается в индекс членства
+ * аддитивно — следующее обновление не пересоздаёт его, исчезновение
+ * подпроекта распознаётся.
  * Мутации ФС — только на копиях EDT-фикстур (sol1, Расширение1) в {@code @TempDir}.
  */
 class SolutionUpdateTest {
@@ -671,6 +674,63 @@ class SolutionUpdateTest {
     var repeatReport = solution.update();
     assertThat(solution.getExtensions()).hasSize(1);
     assertThat(repeatReport.getChanges()).isEmpty();
+  }
+
+  @Test
+  void updateKeepsMembershipOfExtensionDiscoveredWithoutBaseline(@TempDir Path tempDir) throws IOException {
+    // given: решение из копии sol1; затем в дерево добавлен смешанный по формату
+    // подпроект: EDT-расширение под «Ext» (копия Расширение1, uuid и имя
+    // исправлены) + мусорный Configuration.xml в корне расширения (обход
+    // исключает его по имени родительского каталога «Ext») — источник
+    // дескриптора (EDT) не совпадает с источником корня (DESIGNER), базовое
+    // состояние расширения, прочитанного при обновлении, не фиксируется
+    var root = copySol1(tempDir);
+    var solution = MDClasses.createSolution(root, MDCReadSettings.TRACK_CHANGES);
+    assertThat(solution.getExtensions()).hasSize(2);
+
+    var extDir = root.resolve("Ext");
+    PathUtils.copyDirectory(EXT1_FIXTURE, extDir);
+    var extConfigFile = extDir.resolve("src").resolve("Configuration").resolve("Configuration.mdo");
+    Files.writeString(extConfigFile, Files.readString(extConfigFile)
+      .replace("49b29d30-70f0-4b31-a6b9-5058e55510f2", UUID.randomUUID().toString())
+      .replace("<name>Расширение1</name>", "<name>Расширение4</name>")
+      .replace("<value>Расширение1</value>", "<value>Расширение4</value>"));
+    Files.writeString(extDir.resolve("Configuration.xml"), "мусор вместо 1С-конфигурации");
+
+    // when: первое обновление — расширение обнаруживается перечитыванием состава
+    var report = solution.update();
+
+    // then: расширение добавлено в состав, отчёт — изменение состава
+    assertThat(report.hasErrors()).isFalse();
+    assertThat(report.getChanges()).contains(
+      new UpdateReport.Change(MdoReference.create(MDOType.CONFIGURATION, "Расширение4"),
+        UpdateReport.Kind.CREATED));
+    var ext4 = findExtension(solution, "Расширение4");
+    // предусловие: базовое состояние расширения не зафиксировано — членство
+    // нельзя построить из SourceState контейнера, только из индекса
+    assertThat(ext4.getSourceState()).isNull();
+
+    // when: второе обновление — на диске не изменилось ни одного файла
+    var repeatReport = solution.update();
+
+    // then: членство сохранено через индекс: расширение не пересоздано из
+    // собственного файла конфигурации, дублей нет, отчёт пуст
+    assertThat(repeatReport.hasErrors()).isFalse();
+    assertThat(repeatReport.getChanges()).isEmpty();
+    assertThat(solution.getExtensions()).hasSize(3);
+    assertThat(findExtension(solution, "Расширение4")).isSameAs(ext4);
+
+    // when: подпроект удалён с диска
+    PathUtils.deleteDirectory(extDir);
+    var deleteReport = solution.update();
+
+    // then: исчезновение распознано через индекс: расширение исключено из
+    // состава, отчёт — DELETED
+    assertThat(deleteReport.hasErrors()).isFalse();
+    assertThat(deleteReport.getChanges()).contains(
+      new UpdateReport.Change(MdoReference.create(MDOType.CONFIGURATION, "Расширение4"),
+        UpdateReport.Kind.DELETED));
+    assertThat(solution.getExtensions()).hasSize(2);
   }
 
   private static Path copySol1(Path tempDir) throws IOException {

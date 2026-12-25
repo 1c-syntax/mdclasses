@@ -473,6 +473,9 @@ class UpdateEngine {
    * доверяется вызывающей стороне — любой путь под корнем влечёт перечитывание,
    * путь вне корня даёт ошибку в отчёте.
    * <p>
+   * Сбой захвата дерева (битый файл рядом с дескриптором, недоступное дерево) —
+   * ошибка в отчёте, контейнер нетронут: исключение не покидает обновление.
+   * <p>
    * Перечитывание: путь к файлу описания берётся из SourceState — это путь,
    * использованный при начальном чтении контейнера: перечитывание идёт именно
    * по нему, выбор соседнего файла описания недопустим (перепривязка чужих
@@ -506,15 +509,7 @@ class UpdateEngine {
     var root = state.getRoot();
 
     // ФАЗА DETECT (модель не меняется)
-    SourceState freshState;
-    if (changedFiles == null) {
-      // сверка карт маркеров: изменённый/исчезнувший файл расходится по mtime+size,
-      // добавленный — присутствует только в свежей карте
-      freshState = SourceState.capture(root, state.getReadSettings());
-      if (freshState.getMarkers().equals(state.getMarkers())) {
-        return UpdateReport.of(List.of(), List.of());
-      }
-    } else {
+    if (changedFiles != null) {
       var touched = false;
       for (var path : changedFiles) {
         var normalized = path.toAbsolutePath().normalize();
@@ -528,7 +523,24 @@ class UpdateEngine {
       if (!touched) {
         return UpdateReport.of(List.of(), List.copyOf(errors));
       }
+    }
+    // Захват дерева читает состав через CompositionReader: сбой чтения
+    // (битый файл рядом с дескриптором, недоступное дерево) не должен
+    // пробрасывать исключение из обновления — ошибка в отчёте, контейнер
+    // нетронут (согласие с конвейерным путём обновления контейнеров модели)
+    SourceState freshState;
+    try {
       freshState = SourceState.capture(root, state.getReadSettings());
+    } catch (RuntimeException e) {
+      LOGGER.warn("Не удалось прочитать дерево исходников контейнера: {}", root, e);
+      errors.add(new UpdateReport.Error(root, container.getMdoReference(),
+        "Не удалось прочитать дерево исходников контейнера: " + root));
+      return UpdateReport.of(List.of(), List.copyOf(errors));
+    }
+    if (changedFiles == null && freshState.getMarkers().equals(state.getMarkers())) {
+      // сверка карт маркеров: изменённый/исчезнувший файл расходится по mtime+size,
+      // добавленный — присутствует только в свежей карте
+      return UpdateReport.of(List.of(), List.of());
     }
 
     // ФАЗА ПОДГОТОВКИ (модель не меняется): перечитывание именно того файла
@@ -821,9 +833,12 @@ class UpdateEngine {
    *       (данные владельца не перечитывались);</li>
    *   <li>файл вне свежего состава — публикуется («увиден»: данные никого не
    *       потребляют);</li>
-   *   <li>исчезнувший файл: владелец в свежем составе — сохраняет прежний маркер
-   *       (подвешенное состояние, следующий update() повторит попытку), иначе
-   *       маркер удаляется.</li>
+   *   <li>исчезнувший файл: подвешенное состояние (прежний маркер сохранён,
+   *       следующий update() повторит попытку) сохраняется только при сбое
+   *       перечитывания владельца в свежем составе; исчезновение, обработанное
+   *       успешно перечитанным владельцем, маркера не требует — маркер
+   *       удаляется (иначе следующий update() циклически репортил бы
+   *       RELOADED владельца).</li>
    * </ul>
    * Для файлов с сохранёнными маркерами прежний владелец переносится
    * в новое состояние: свежий обход дерева не содержит записи об исчезнувшем
@@ -851,16 +866,21 @@ class UpdateEngine {
     }
     for (var file : universe) {
       if (!Files.isRegularFile(file)) {
-        // исчезнувший файл: владелец в свежем составе — подвешенное состояние
-        // (прежний маркер сохранён, следующий update() повторит попытку),
-        // иначе маркер удаляется
+        // исчезнувший файл: подвешенное состояние (прежний маркер сохранён,
+        // следующий update() повторит попытку) — только при сбое перечитывания
+        // владельца в свежем составе. Успешно перечитанный владелец обработал
+        // исчезновение (данные применены) — маркер удаляется: подвешенный
+        // маркер заставил бы следующий update() снова пометить файл
+        // изменённым и циклически репортить RELOADED владельца
         var ownerOpt = freshState.ownerOf(file);
         if (ownerOpt.isEmpty()) {
           ownerOpt = state.ownerOf(file);
         }
-        if (ownerOpt.isPresent()
-          && freshNames.contains(ownerOpt.get().getMdoRef(ScriptVariant.ENGLISH))) {
-          continue;
+        if (ownerOpt.isPresent()) {
+          var ownerName = ownerOpt.get().getMdoRef(ScriptVariant.ENGLISH);
+          if (freshNames.contains(ownerName) && failedNames.contains(ownerName)) {
+            continue;
+          }
         }
         newMarkers.remove(file);
         continue;
