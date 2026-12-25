@@ -41,7 +41,9 @@ import com.github._1c_syntax.bsl.types.ModuleType;
 import com.github._1c_syntax.bsl.types.ScriptVariant;
 
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -388,4 +390,42 @@ public interface CF extends MDClass, ConfigurationTree, CFAccess {
   default List<Index> getIndexes(MdoReference mdoRef) {
     return getIndexes(getChildrenByMdoRef().get(mdoRef));
   }
+
+  /**
+   * Обновляет модель по списку изменённых файлов исходников. Ошибка перечитывания
+   * отдельного объекта не прерывает применение: объект остаётся со старым
+   * экземпляром, ошибка — в отчёте.
+   *
+   * <p>Реализация по умолчанию маршрутизирует дельта-конвейер по типу контейнера
+   * ({@code Configuration}, {@code ConfigurationExtension}); контейнеры с иной
+   * семантикой обновления переопределяют метод.
+   *
+   * @param changedFiles изменённые файлы исходников
+   * @return отчёт об обновлении
+   */
+  default UpdateReport update(Collection<Path> changedFiles) {
+    return UpdateEngine.run(this, changedFiles);
+  }
+
+  /**
+   * Обновляет модель по сверке маркеров (mtime+size) всех файлов исходников
+   * с состоянием, зафиксированным при чтении.
+   *
+   * <p>Реализация по умолчанию — та же маршрутизация, что и у
+   * {@link #update(Collection)}.
+   *
+   * @return отчёт об обновлении
+   */
+  default UpdateReport update() {
+    return UpdateEngine.run(this, null);
+  }
+
+  /**
+   * Принудительно обновляет модель в обход детекта по маркерам: всё дерево
+   * исходников перечитывается целиком. Страховка от ложного пропуска маркера
+   * mtime+size. Идентичность сохраняется, потокобезопасность не гарантируется.
+   *
+   * @return отчёт об обновлении
+   */
+  UpdateReport forceUpdate();
 }

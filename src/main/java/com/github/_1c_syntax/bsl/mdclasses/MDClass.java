@@ -25,9 +25,34 @@ import com.github._1c_syntax.bsl.mdo.ChildrenOwner;
 import com.github._1c_syntax.bsl.mdo.ModuleOwner;
 import com.github._1c_syntax.bsl.types.ConfigurationSource;
 
+import java.nio.file.Path;
+import java.util.Collection;
+
 public interface MDClass extends ModuleOwner, ChildrenOwner {
   /**
    * Вариант исходников
    */
   ConfigurationSource getConfigurationSource();
+
+  /**
+   * Обновляет модель по списку изменённых файлов исходников. Ошибка перечитывания
+   * отдельного объекта не прерывает применение: объект остаётся со старым
+   * экземпляром, ошибка — в отчёте.
+   *
+   * @param changedFiles список изменённых файлов исходников
+   * @return отчёт об обновлении
+   */
+  UpdateReport update(Collection<Path> changedFiles);
+
+  /**
+   * Обновляет модель по сверке маркеров (mtime+size) всех файлов исходников
+   * с состоянием, зафиксированным при чтении.
+   * <p>
+   * Сверка и подмена маркеров не атомарны: изменение файла во время выполнения
+   * update() может быть пропущено последующими обновлениями (маркер к тому
+   * моменту уже заменён на состояние изменённого файла).
+   *
+   * @return отчёт об обновлении
+   */
+  UpdateReport update();
 }

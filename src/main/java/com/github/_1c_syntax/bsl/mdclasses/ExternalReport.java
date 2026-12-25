@@ -30,17 +30,23 @@ import com.github._1c_syntax.bsl.mdo.children.ObjectForm;
 import com.github._1c_syntax.bsl.mdo.children.ObjectTemplate;
 import com.github._1c_syntax.bsl.mdo.support.DefaultFormKind;
 import com.github._1c_syntax.bsl.mdo.utils.LazyLoader;
+import com.github._1c_syntax.bsl.reader.MDOReader;
 import com.github._1c_syntax.bsl.types.ConfigurationSource;
 import com.github._1c_syntax.bsl.types.MdoReference;
 import com.github._1c_syntax.bsl.types.MultiLanguageString;
+import com.github._1c_syntax.utils.Lazy;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Builder.Default;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
+import lombok.Setter;
 import lombok.Singular;
 import lombok.ToString;
-import lombok.Value;
+import org.jspecify.annotations.Nullable;
 
+import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +54,8 @@ import java.util.Map;
 /**
  * Внешний отчет
  */
-@Value
+@Getter
+@Setter(AccessLevel.PACKAGE)
 @Builder(toBuilder = true)
 @ToString(of = {"name", "uuid"})
 @EqualsAndHashCode(of = {"name", "uuid"})
@@ -72,8 +79,8 @@ public class ExternalReport implements ExternalSource {
 
   @Default
   List<Module> modules = Collections.emptyList();
-  @Getter(lazy = true)
-  List<Module> allModules = LazyLoader.computeAllModules(this);
+  /** Кэш всех модулей внешнего отчёта; сбрасывается при invalidateCaches() */
+  private final Lazy<List<Module>> allModules = new Lazy<>(() -> LazyLoader.computeAllModules(this));
 
   @Default
   ConfigurationSource configurationSource = ConfigurationSource.EMPTY;
@@ -87,10 +94,10 @@ public class ExternalReport implements ExternalSource {
   @Singular
   List<TabularSection> tabularSections;
 
-  @Getter(lazy = true)
-  List<MD> storageFields = LazyLoader.computeStorageFields(this);
-  @Getter(lazy = true)
-  List<MD> plainStorageFields = LazyLoader.computePlainStorageFields(this);
+  /** Кэш полей хранения; сбрасывается при invalidateCaches() */
+  private final Lazy<List<MD>> storageFields = new Lazy<>(() -> LazyLoader.computeStorageFields(this));
+  /** Кэш плоского списка полей хранения; сбрасывается при invalidateCaches() */
+  private final Lazy<List<MD>> plainStorageFields = new Lazy<>(() -> LazyLoader.computePlainStorageFields(this));
 
   @Singular
   List<ObjectForm> forms;
@@ -98,10 +105,10 @@ public class ExternalReport implements ExternalSource {
   @Singular
   List<ObjectTemplate> templates;
 
-  @Getter(lazy = true)
-  List<MD> children = LazyLoader.computeChildren(this);
-  @Getter(lazy = true)
-  List<MD> plainChildren = LazyLoader.computePlainChildren(this);
+  /** Кэш дочерних объектов; сбрасывается при invalidateCaches() */
+  private final Lazy<List<MD>> children = new Lazy<>(() -> LazyLoader.computeChildren(this));
+  /** Кэш плоского списка всех дочерних объектов по иерархии вниз; сбрасывается при invalidateCaches() */
+  private final Lazy<List<MD>> plainChildren = new Lazy<>(() -> LazyLoader.computePlainChildren(this));
 
   /**
    * Ссылка на форму по умолчанию
@@ -140,10 +147,167 @@ public class ExternalReport implements ExternalSource {
   MdoReference auxiliaryVariantForm = MdoReference.EMPTY;
 
   /**
-   * Возможные формы по умолчанию
+   * Возможные формы по умолчанию; кэш сбрасывается при invalidateCaches()
    */
-  @Getter(lazy = true)
-  Map<DefaultFormKind, MdoReference> defaultFormMap = createDefaultFormMap();
+  private final Lazy<Map<DefaultFormKind, MdoReference>> defaultFormMap = new Lazy<>(() -> createDefaultFormMap());
+
+  /**
+   * Метаданные чтения: маркеры файлов и маппинг «файл → объект-владелец».
+   * Не данные модели — из сериализации исключено.
+   */
+  @Getter(AccessLevel.PACKAGE)
+  SourceState sourceState;
+
+  /**
+   * Возвращает все модули внешнего отчёта
+   */
+  @Override
+  public List<Module> getAllModules() {
+    return allModules.getOrCompute();
+  }
+
+  /**
+   * Возвращает дочерние объекты, выступающие атрибутами для хранения данных (в том числе и ТЧ)
+   */
+  @Override
+  public List<MD> getStorageFields() {
+    return storageFields.getOrCompute();
+  }
+
+  /**
+   * Возвращает дочерние объекты, выступающие атрибутами для хранения данных
+   * (в том числе и ТЧ и их атрибуты)
+   */
+  @Override
+  public List<MD> getPlainStorageFields() {
+    return plainStorageFields.getOrCompute();
+  }
+
+  /**
+   * Возвращает список дочерних объектов
+   */
+  public List<MD> getChildren() {
+    return children.getOrCompute();
+  }
+
+  /**
+   * Возвращает плоский список всех дочерних объектов по иерархии вниз
+   */
+  @Override
+  public List<MD> getPlainChildren() {
+    return plainChildren.getOrCompute();
+  }
+
+  /**
+   * Возвращает соответствие вида формы по умолчанию к ссылке на форму
+   */
+  public Map<DefaultFormKind, MdoReference> getDefaultFormMap() {
+    return defaultFormMap.getOrCompute();
+  }
+
+  /**
+   * Сбрасывает все кэши вычисляемых представлений: следующее обращение
+   * пересчитает значения от текущего состояния модели.
+   */
+  void invalidateCaches() {
+    allModules.clear();
+    storageFields.clear();
+    plainStorageFields.clear();
+    children.clear();
+    plainChildren.clear();
+    defaultFormMap.clear();
+  }
+
+  /**
+   * Обновляет модель по списку изменённых файлов исходников: список доверяется
+   * вызывающей стороне, любой путь под корнем контейнера влечёт полное
+   * перечитывание контейнера (изменения отдельных объектов не выделяются);
+   * путь вне корня даёт ошибку в отчёте.
+   * <p>
+   * Обновление выполняется на месте: идентичность сохраняется; битый файл
+   * описания даёт ошибку в отчёте, контейнер остаётся нетронутым.
+   * {@link #EMPTY} — пустышка: для него возвращается отчёт с ошибкой
+   * без мутаций.
+   *
+   * @param changedFiles список изменённых файлов исходников
+   * @return отчёт об обновлении
+   */
+  @Override
+  public UpdateReport update(Collection<Path> changedFiles) {
+    return doUpdate(changedFiles);
+  }
+
+  /**
+   * Обновляет модель по сверке маркеров (mtime+size) всех файлов исходников
+   * с состоянием, зафиксированным при чтении: любое расхождение (изменённый,
+   * исчезнувший или добавленный файл) влечёт полное перечитывание контейнера.
+   * Без изменений — пустой отчёт, модель не мутируется.
+   *
+   * @return отчёт об обновлении
+   */
+  @Override
+  public UpdateReport update() {
+    return doUpdate(null);
+  }
+
+  /**
+   * Конвейер обновления (общий для обеих сигнатур {@code update}).
+   *
+   * @param changedFiles явный список изменённых файлов; {@code null} — детект по маркерам
+   * @return отчёт об обновлении
+   */
+  private UpdateReport doUpdate(@Nullable Collection<Path> changedFiles) {
+    // Пустышку (EMPTY) не изменяем: отчёт с ошибкой без мутаций
+    if (this == EMPTY) {
+      return UpdateReport.of(List.of(), List.of(new UpdateReport.Error(
+        null, getMdoReference(),
+        "ExternalReport.EMPTY — разделяемый синглтон, обновление невозможно")));
+    }
+    return UpdateEngine.runExternalSource(this, changedFiles,
+      this::getSourceState,
+      this::setSourceState,
+      this::invalidateCaches,
+      (Path mdoPath, MDCReadSettings readSettings) -> {
+        var fresh = MDOReader.readExternalSource(mdoPath, readSettings);
+        // Контракт ридеров: при ошибке разбора (битый или исчезнувший файл
+        // описания) исключение не бросается — возвращается разделяемый
+        // ExternalReport.EMPTY; это признак неудачи, а не данные для копирования
+        return fresh instanceof ExternalReport externalReport && externalReport != EMPTY
+          ? externalReport
+          : null;
+      },
+      (target, fresh) -> ((ExternalReport) target).copyDataFrom((ExternalReport) fresh));
+  }
+
+  /**
+   * Копирует данные из свежепрочитанного объекта в этот контейнер (обновление на месте).
+   * <p>
+   * Механическая энумерация полей модели; кэши вычисляемых представлений не
+   * копируются — их сброс выполняет {@link #invalidateCaches()}, поле sourceState
+   * устанавливается отдельно конвейером обновления.
+   *
+   * @param fresh свежепрочитанный объект
+   */
+  void copyDataFrom(ExternalReport fresh) {
+    this.uuid = fresh.uuid;
+    this.name = fresh.name;
+    this.mdoReference = fresh.mdoReference;
+    this.comment = fresh.comment;
+    this.synonym = fresh.synonym;
+    this.modules = fresh.modules;
+    this.configurationSource = fresh.configurationSource;
+    this.commands = fresh.commands;
+    this.attributes = fresh.attributes;
+    this.tabularSections = fresh.tabularSections;
+    this.forms = fresh.forms;
+    this.templates = fresh.templates;
+    this.defaultForm = fresh.defaultForm;
+    this.defaultSettingsForm = fresh.defaultSettingsForm;
+    this.defaultVariantForm = fresh.defaultVariantForm;
+    this.auxiliaryForm = fresh.auxiliaryForm;
+    this.auxiliarySettingsForm = fresh.auxiliarySettingsForm;
+    this.auxiliaryVariantForm = fresh.auxiliaryVariantForm;
+  }
 
   private static ExternalReport createEmptyExternalReport() {
     var emptyString = "empty";

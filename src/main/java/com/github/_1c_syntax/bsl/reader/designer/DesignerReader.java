@@ -56,11 +56,15 @@ import com.github._1c_syntax.bsl.mdo.storage.EmptyFormData;
 import com.github._1c_syntax.bsl.mdo.storage.FormData;
 import com.github._1c_syntax.bsl.mdo.storage.ManagedFormData;
 import com.github._1c_syntax.bsl.reader.MDReader;
+import com.github._1c_syntax.bsl.reader.SourcePaths;
 import com.github._1c_syntax.bsl.reader.common.context.AbstractReaderContext;
 import com.github._1c_syntax.bsl.reader.common.converter.AdditionalIndexesWrapper;
+import com.github._1c_syntax.bsl.reader.common.converter.ChildrenWrapper;
 import com.github._1c_syntax.bsl.reader.common.converter.DesignerRootWrapper;
+import com.github._1c_syntax.bsl.reader.common.xstream.ChildrenLoader;
 import com.github._1c_syntax.bsl.reader.common.xstream.ConcurrentQNameMap;
 import com.github._1c_syntax.bsl.reader.common.xstream.ExtendXStream;
+import com.github._1c_syntax.bsl.reader.designer.converter.DesignerChildrenConverter;
 import com.github._1c_syntax.bsl.reader.designer.converter.DesignerConverter;
 import com.github._1c_syntax.bsl.reader.designer.converter.PredefinedDataWrapper;
 import com.github._1c_syntax.bsl.reader.designer.converter.Unmarshaller;
@@ -88,16 +92,6 @@ import java.util.Optional;
 @Slf4j
 public class DesignerReader implements MDReader {
 
-  /**
-   * Путь к файлу описания конфигурации
-   */
-  public static final String CONFIGURATION_MDO_PATH = "Configuration.xml";
-
-  /**
-   * Имя корневого файла конфигурации
-   */
-  public static final String CONFIGURATION_MDO_FILE_NAME = "Configuration.xml";
-
   @Getter
   private final ExtendXStream xstream;
 
@@ -111,7 +105,7 @@ public class DesignerReader implements MDReader {
     this.xstream = createXMLMapper();
     var normalizedPath = path.toAbsolutePath();
     var file = normalizedPath.toFile();
-    if (file.isFile() && CONFIGURATION_MDO_FILE_NAME.equals(file.getName())) { // передали сам файл, а не каталог
+    if (file.isFile() && SourcePaths.DESIGNER_CONFIGURATION_FILE.equals(file.getName())) { // передали сам файл, а не каталог
       var parent = normalizedPath.getParent();
       if (parent == null) {
         throw new IllegalArgumentException(
@@ -312,12 +306,27 @@ public class DesignerReader implements MDReader {
     return Paths.get(rootPath.toString(), "Ext", "StandaloneConfigurationContent.bin");
   }
 
+  /**
+   * Читает состав контейнера из файла конфигурации: полные имена дочерних объектов
+   * в порядке их следования в файле
+   *
+   * @param configurationFile путь к файлу конфигурации
+   * @return полные имена дочерних объектов; пусто, если файла нет или в нём нет списка дочерних
+   */
+  public static List<String> readComposition(Path configurationFile) {
+    if (!configurationFile.toFile().exists()) {
+      return List.of();
+    }
+    var loader = new ChildrenLoader<>(new DesignerChildrenConverter(), ChildrenWrapper.class, "MetaDataObject");
+    return loader.load(configurationFile).getNames();
+  }
+
   private static Path mdoPath(Path path, MDOType type, String name) {
-    return mdoPath(Paths.get(path.toString(), type.groupName()), name);
+    return SourcePaths.mdoPath(ConfigurationSource.DESIGNER, path, type, name);
   }
 
   private static Path mdoPath(Path folder, String name) {
-    return Paths.get(folder.toString(), name + ".xml");
+    return SourcePaths.mdoPath(ConfigurationSource.DESIGNER, folder, name);
   }
 
   private static Path childrenFolder(Path path, MDOType type) {

@@ -32,9 +32,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
 import org.jspecify.annotations.Nullable;
 
-import java.io.File;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.util.List;
 
 /**
  * Читатель MDO файлов (описаний метаданных)
@@ -113,6 +112,21 @@ public class MDOReader {
     return createReader(mdoPath, readSettings, MDOType.EXTERNAL_REPORT).readExternalSource();
   }
 
+  /**
+   * Производит чтение состава контейнера метаданных (конфигурации или расширения):
+   * полные имена дочерних объектов в порядке источника
+   *
+   * @param configurationSource Формат исходников контейнера
+   * @param configurationFile   Путь к файлу конфигурации
+   * @return Полные имена дочерних объектов; пусто, если файла нет или в нём нет дочерних
+   */
+  public List<String> readComposition(ConfigurationSource configurationSource, Path configurationFile) {
+    return switch (configurationSource) {
+      case EDT -> EDTReader.readComposition(configurationFile);
+      default -> DesignerReader.readComposition(configurationFile);
+    };
+  }
+
   private MDReader createReader(Path rootPath, MDCReadSettings readSettings, MDOType mdoType) {
     if (mdoType == MDOType.CONFIGURATION || mdoType == MDOType.UNKNOWN) {
       return createReader(rootPath, readSettings, getConfigurationSourceByPath(rootPath));
@@ -129,7 +143,13 @@ public class MDOReader {
     };
   }
 
-  private ConfigurationSource getConfigurationSourceByPath(@Nullable Path rootPath) {
+  /**
+   * Возвращает формат исходников контейнера по пути к его корню или к файлу конфигурации
+   *
+   * @param rootPath Путь к корню исходников или к файлу конфигурации
+   * @return Формат исходников; EMPTY, если определить не удалось
+   */
+  public ConfigurationSource getConfigurationSourceByPath(@Nullable Path rootPath) {
     var configurationSource = ConfigurationSource.EMPTY;
     if (rootPath == null) {
       return configurationSource;
@@ -137,22 +157,15 @@ public class MDOReader {
 
     if (rootPath.toFile().isFile()) { // передали сам файл, а не каталог
       var filename = rootPath.getFileName().toString();
-      if (DesignerReader.CONFIGURATION_MDO_FILE_NAME.equals(filename)) {
+      if (SourcePaths.DESIGNER_CONFIGURATION_FILE.equals(filename)) {
         configurationSource = ConfigurationSource.DESIGNER;
-      } else if (EDTReader.CONFIGURATION_MDO_FILE_NAME.equals(filename)) {
+      } else if (SourcePaths.EDT_CONFIGURATION_FILE.equals(filename)) {
         configurationSource = ConfigurationSource.EDT;
       }
-    } else {
-      var rootPathString = rootPath.toString();
-      var rootConfiguration = new File(rootPathString, DesignerReader.CONFIGURATION_MDO_PATH);
-      if (rootConfiguration.exists()) {
-        configurationSource = ConfigurationSource.DESIGNER;
-      } else {
-        rootConfiguration = Paths.get(rootPathString, EDTReader.CONFIGURATION_MDO_PATH).toFile();
-        if (rootConfiguration.exists()) {
-          configurationSource = ConfigurationSource.EDT;
-        }
-      }
+    } else if (SourcePaths.configurationFilePath(ConfigurationSource.DESIGNER, rootPath).toFile().exists()) {
+      configurationSource = ConfigurationSource.DESIGNER;
+    } else if (SourcePaths.configurationFilePath(ConfigurationSource.EDT, rootPath).toFile().exists()) {
+      configurationSource = ConfigurationSource.EDT;
     }
     return configurationSource;
   }

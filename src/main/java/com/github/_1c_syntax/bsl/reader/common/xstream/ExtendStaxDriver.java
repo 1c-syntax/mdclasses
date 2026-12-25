@@ -66,6 +66,10 @@ public class ExtendStaxDriver extends StaxDriver {
     final InputStream stream;
     try {
       stream = new FileInputStream(in);
+    } catch (FileNotFoundException e) {
+      throw new StreamException(e);
+    }
+    try {
       var xmlStreamReader = createParser(new StreamSource(
         stream, in.toURI().toASCIIString()));
       var reader = createStaxReader(xmlStreamReader);
@@ -73,15 +77,25 @@ public class ExtendStaxDriver extends StaxDriver {
         @Override
         public void close() {
           super.close();
-          try {
-            stream.close();
-          } catch (IOException e) {
-            // ignore
-          }
+          closeQuietly(stream);
         }
       };
-    } catch (XMLStreamException | FileNotFoundException e) {
+    } catch (XMLStreamException e) {
+      closeQuietly(stream);
       throw new StreamException(e);
+    } catch (RuntimeException e) {
+      // ошибки разбора могут приходить и как unchecked (StreamException из createStaxReader):
+      // поток закрывается при любом сбое — открытый дескриптор блокирует удаление файла на Windows
+      closeQuietly(stream);
+      throw e;
+    }
+  }
+
+  private static void closeQuietly(InputStream stream) {
+    try {
+      stream.close();
+    } catch (IOException e) {
+      // ignore
     }
   }
 }

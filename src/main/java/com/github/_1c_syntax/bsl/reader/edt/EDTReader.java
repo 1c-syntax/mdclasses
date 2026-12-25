@@ -57,12 +57,16 @@ import com.github._1c_syntax.bsl.mdo.storage.ManagedFormData;
 import com.github._1c_syntax.bsl.mdo.storage.form.FormAttribute;
 import com.github._1c_syntax.bsl.mdo.storage.form.FormDynamicListAttribute;
 import com.github._1c_syntax.bsl.reader.MDReader;
+import com.github._1c_syntax.bsl.reader.SourcePaths;
 import com.github._1c_syntax.bsl.reader.common.DataCompositionFields;
 import com.github._1c_syntax.bsl.reader.common.context.AbstractReaderContext;
 import com.github._1c_syntax.bsl.reader.common.converter.AdditionalIndexesWrapper;
+import com.github._1c_syntax.bsl.reader.common.converter.ChildrenWrapper;
 import com.github._1c_syntax.bsl.reader.common.converter.DesignerRootWrapper;
+import com.github._1c_syntax.bsl.reader.common.xstream.ChildrenLoader;
 import com.github._1c_syntax.bsl.reader.common.xstream.ExtendStaxDriver;
 import com.github._1c_syntax.bsl.reader.common.xstream.ExtendXStream;
+import com.github._1c_syntax.bsl.reader.edt.converter.EDTChildrenConverter;
 import com.github._1c_syntax.bsl.reader.edt.converter.EDTConverter;
 import com.github._1c_syntax.bsl.reader.edt.converter.Unmarshaller;
 import com.github._1c_syntax.bsl.supconf.ParseSupportData;
@@ -86,17 +90,6 @@ import java.util.Optional;
 
 @Slf4j
 public class EDTReader implements MDReader {
-
-  /**
-   * Имя корневого файла конфигурации
-   */
-  public static final String CONFIGURATION_MDO_FILE_NAME = "Configuration.mdo";
-
-  /**
-   * Путь к файлу описания конфигурации
-   */
-  public static final String CONFIGURATION_MDO_PATH = Paths.get("src", "Configuration", CONFIGURATION_MDO_FILE_NAME)
-    .toString();
 
   /**
    * Файл условного оформления формы
@@ -126,7 +119,7 @@ public class EDTReader implements MDReader {
     this.xstream = createXMLMapper();
     var normalizedPath = path.toAbsolutePath();
     var file = normalizedPath.toFile();
-    if (file.isFile() && CONFIGURATION_MDO_FILE_NAME.equals(file.getName())) { // передали сам файл, а не каталог
+    if (file.isFile() && SourcePaths.EDT_CONFIGURATION_FILE.equals(file.getName())) { // передали сам файл, а не каталог
       this.rootPath = computeRootPath(normalizedPath);
     } else {
       this.rootPath = path;
@@ -393,15 +386,54 @@ public class EDTReader implements MDReader {
     return Paths.get(rootPath.toString(), "src", MDOType.CONFIGURATION.nameEn(), "MobileApplicationContent.scc");
   }
 
+  /**
+   * Читает состав контейнера из файла конфигурации: полные имена дочерних объектов
+   * в порядке их следования в файле
+   *
+   * @param configurationFile путь к файлу конфигурации
+   * @return полные имена дочерних объектов; пусто, если файла нет или в нём нет дочерних
+   */
+  public static List<String> readComposition(Path configurationFile) {
+    if (!configurationFile.toFile().exists()) {
+      return List.of();
+    }
+    var loader = new ChildrenLoader<>(new EDTChildrenConverter(), ChildrenWrapper.class, "Configuration");
+    return loader.load(configurationFile).getNames();
+  }
+
   private static Path mdoPath(Path rootPath, MDOType type, String name) {
-    return mdoPath(Paths.get(rootPath.toString(), "src", type.groupName()), name);
+    return SourcePaths.mdoPath(ConfigurationSource.EDT, rootPath, type, name);
   }
 
   private static Path mdoPath(Path folder, String name) {
-    return Paths.get(folder.toString(), name, name + ".mdo");
+    return SourcePaths.mdoPath(ConfigurationSource.EDT, folder, name);
   }
 
   private static Path unknownMdoPath(Path rootPath, MDOType type, String name) {
     return Paths.get(rootPath.toString(), "unknown", type.groupName(), name + ".xml");
+  }
+
+  /**
+   * Путь к файлу описания объекта с учётом раскладки EDT: стандартный путь
+   * {@code <root>/src/<группа типа>/<Имя>/<Имя>.mdo}, если он существует,
+   * иначе для Interface/Style — резервный путь {@code <root>/unknown/<группа типа>/<Имя>.xml}
+   * (так EDT хранит дескрипторы этих объектов). Для прочих форматов исходников
+   * возвращается стандартный путь. Логика зеркалирует чтение объекта в {@link #read}.
+   *
+   * @param source формат исходников
+   * @param root   корень исходников контейнера
+   * @param type   тип объекта
+   * @param name   имя объекта
+   * @return путь к файлу описания объекта
+   */
+  public static Path effectiveDescriptorPath(ConfigurationSource source, Path root, MDOType type, String name) {
+    var path = SourcePaths.mdoPath(source, root, type, name);
+    if (path.toFile().exists()) {
+      return path;
+    }
+    if (source == ConfigurationSource.EDT && (type == MDOType.INTERFACE || type == MDOType.STYLE)) {
+      return unknownMdoPath(root, type, name);
+    }
+    return path;
   }
 }
