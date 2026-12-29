@@ -69,7 +69,7 @@ dependencies {
     }
 
     // быстрый поиск классов
-    implementation("io.github.classgraph:classgraph:5.0.3")
+    implementation("io.github.classgraph:classgraph:6.0.4")
 
     implementation("org.jspecify:jspecify:1.0.1")
 
